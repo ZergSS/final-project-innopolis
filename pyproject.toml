@@ -1,7 +1,7 @@
 [project]
 name = "final-project-innopolis"
 version = "0.1.0"
-description = "Add your description here"
+description = "Финальный проект курса 'Инженер-архитектор в сфере искусственного интеллекта'"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = []
