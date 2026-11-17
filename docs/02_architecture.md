@@ -1,8 +1,8 @@
 # 02. Проектирование архитектуры решения
 
-**Проект:** AI4I Predictive Maintenance — система предиктивного обслуживания промышленного оборудования
-**Документ:** архитектурная диаграмма, описание компонентов, технологический стек, потоки данных
-**Раздел:** 1.2 «Проектирование архитектуры решения»
+**Проект:** AI4I Predictive Maintenance — система предиктивного обслуживания промышленного оборудования  
+**Документ:** архитектурная диаграмма, описание компонентов, технологический стек, потоки данных  
+**Раздел:** 1.2 «Проектирование архитектуры решения» (5 баллов)
 
 Диаграмма: [`docs/architecture.png`](architecture.png)
 
@@ -73,7 +73,7 @@ flowchart TB
     end
 
     subgraph CONSUMERS["7. Потребители"]
-        UI["Gradio UI<br/>ui/app.py<br/>дашборд + форма прогноза"]
+        UI["UI дашборд<br/>ui/app.py<br/>мониторинг парка + форма прогноза"]
         ALERT["Алерты об отказах<br/>alerts.critical"]
         CRU["Служба механиков<br/>(ремонт по состоянию)"]
     end
@@ -132,7 +132,7 @@ flowchart TB
 | Слой | Назначение | Таблица | Блок аттестации |
 |---|---|---|---|
 | **Raw** | Исходные данные «как есть», без изменений | `raw.ai4i_raw` | 2.2 |
-| **Cleaned** | Очистка: пропуски, дубликаты, выбросы, маппинг категорий | `cleaned.ai4i_clean` | 2.2|
+| **Cleaned** | Очистка: пропуски, дубликаты, выбросы, маппинг категорий | `cleaned.ai4i_clean` | 2.2 |
 | **Features** | Подготовленные признаки для ML (5+) | `features.ai4i_features` | 2.2 |
 | **Enriched** | Обогащение вычисляемыми признаками | `enriched.ai4i_enriched` | 2.2 (доп.) |
 | **Operational** | Операционные данные сервиса | `equipment`, `telemetry`, `predictions` | 5.1 |
@@ -207,7 +207,7 @@ flowchart TB
 
 | Компонент | Файл | Назначение |
 |---|---|---|
-| Gradio UI (Streamlit)| [`ui/app.py`](../ui/app.py) | Дашборд парка, форма прогноза, история отказов |
+| UI дашборд | [`ui/app.py`](../ui/app.py) | Дашборд парка, форма прогноза, история отказов (Gradio / Streamlit) |
 | Алерты | `alerts.critical` | Уведомление службы механиков при `predicted_label = 1` |
 
 ### 3.7 Мониторинг и непрерывное обучение
@@ -232,10 +232,10 @@ flowchart TB
 | БД | **PostgreSQL 16**, **SQLAlchemy 2.0 (asyncio)**, asyncpg, **Alembic** |
 | Потоки | **Kafka / Redpanda**, `aiokafka`, kafka-ui |
 | Оркестрация ML | **Apache Airflow** |
-| UI | **Gradio (Streamlit)**, httpx |
+| UI | **Gradio / Streamlit**, httpx |
 | Визуализация | matplotlib, plotly |
 | Инфраструктура | **Docker**, **Docker Compose** |
-| Менеджер зависимостей | **uv** (`pyproject.toml`) |
+| Менеджер зависимостей | **uv** (`pyproject.toml`, `requirements.txt`) |
 | Тестирование | pytest, pytest-asyncio, pytest-cov, aiosqlite |
 
 ---
@@ -270,7 +270,7 @@ ai4i2020.csv
 ### 5.3 Поток синхронного запроса (REST)
 
 ```text
-Gradio UI (Streamlit) / внешний клиент
+UI дашборд / внешний клиент
   → POST /api/v1/predict (валидация Pydantic, диапазоны датчиков)
   → InferenceService (run_in_executor)
   → вероятность отказа + бинарная метка + порог + версия модели
@@ -308,12 +308,12 @@ Airflow DAG (еженедельно)
 
 | Аспект | Реализация |
 |---|---|
-| **Производительность** | Асинхронный FastAPI + asyncpg, инференс 0.93 мс, индексы `(equipment_id, timestamp)` |
+| **Производительность** | Асинхронный FastAPI + asyncpg, целевой инференс < 50 мс, индексы `(equipment_id, timestamp)` |
 | **Масштабируемость** | Stateless API, consumer group Kafka, горизонтальное масштабирование |
 | **Отказоустойчивость** | Graceful degradation при недоступности БД/Kafka, healthchecks в Docker |
 | **Наблюдаемость** | Структурированные логи, `/healthz`, `/readyz`, `/model/info` |
 | **Безопасность** | Валидация входных данных, параметризованные запросы ORM, конфигурация через `.env` |
-| **Воспроизводимость** | seed=42, версионированные артефакты и метаданные, `pyproject.toml`/lock-файл |
+| **Воспроизводимость** | seed=42, версионированные артефакты и метаданные, `pyproject.toml` и `requirements.txt` |
 
 ---
 
@@ -327,7 +327,7 @@ Airflow DAG (еженедельно)
 | `redpanda` | `redpandadata/redpanda` | 19092, 9644 | Kafka-совместимый брокер |
 | `kafka-ui` | `provectuslabs/kafka-ui` | 8080 | Веб-интерфейс брокера |
 | `api` | `app/Dockerfile` | 8001→8000 | FastAPI-бэкенд |
-| `ui` | `ui/Dockerfile` | 7860 | Gradio-интерфейс |
+| `ui` | `ui/Dockerfile` | 7860 / 8501 | UI-интерфейс |
 | `simulator` | `simulator/Dockerfile` | — | Генератор телеметрии |
 | `airflow` | `apache/airflow:2.10.4` | 8085→8080 | CT-пайплайн |
 
@@ -340,4 +340,3 @@ Airflow DAG (еженедельно)
 - [`docs/01_requirements.md`](01_requirements.md) — требования и метрики
 - [`docs/03_experiments_plan.md`](03_experiments_plan.md) — гипотезы и A/B-тест
 - [`docs/architecture.png`](architecture.png) — архитектурная диаграмма (изображение)
-
