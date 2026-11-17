@@ -176,7 +176,7 @@ def build_diagram() -> None:
     )
     b_kafka = draw_box(
         ax, 34.5, 75.9, 27, 5.7,
-        "Топики\n telemetry.raw\n alerts.critical",
+        "Топики\ntelemetry.raw\nalerts.critical",
         C_STREAM,
     )
     b_cons = draw_box(
@@ -243,7 +243,7 @@ def build_diagram() -> None:
     )
     b_inf = draw_box(
         ax, 32, 25.9, 27, 6.8,
-        "InferenceService (ml/inference.py)\nrun_in_executor — не блокирует\n event loop · 0.93 мс",
+        "InferenceService (ml/inference.py)\nrun_in_executor — не блокирует\nevent loop · цель < 50 мс",
         C_SERVE,
         fontsize=8.4,
     )
@@ -258,7 +258,7 @@ def build_diagram() -> None:
     draw_panel(ax, 2, 8.5, 96, 13, "6. Потребители, мониторинг и непрерывное обучение", C_CONSUMER)
     b_ui = draw_box(
         ax, 5, 10.0, 21, 7.6,
-        "Gradio UI\nui/app.py\n\nдашборд парка +\nформа прогноза",
+        "UI дашборд\nui/app.py\n\nдашборд парка +\nформа прогноза",
         C_CONSUMER,
         fontsize=8.8,
     )
@@ -377,4 +377,3 @@ def build_diagram() -> None:
 
 if __name__ == "__main__":
     build_diagram()
-
