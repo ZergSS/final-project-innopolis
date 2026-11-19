@@ -69,6 +69,16 @@ def apply_sql_file(engine: Engine, sql_path: Path) -> None:
     logger.info("SQL-скрипт успешно применён: %s", sql_path)
 
 
+ALIASES_MAP: dict[str, str] = {
+    "UID": "UDI",
+    "Air temperature": "Air temperature [K]",
+    "Process temperature": "Process temperature [K]",
+    "Rotational speed": "Rotational speed [rpm]",
+    "Torque": "Torque [Nm]",
+    "Tool wear": "Tool wear [min]",
+}
+
+
 def load_csv_to_raw(
     csv_path: Path,
     db_url: str = DEFAULT_DB_URL,
@@ -78,7 +88,7 @@ def load_csv_to_raw(
     resolved_csv: Path = resolve_csv_path(csv_path)
     logger.info("Чтение исходного датасета: %s", resolved_csv)
 
-    df: pd.DataFrame = pd.read_csv(resolved_csv)
+    df: pd.DataFrame = pd.read_csv(resolved_csv).rename(columns=ALIASES_MAP)
     missing_cols: Sequence[str] = [c for c in COLUMN_RENAME_MAP if c not in df.columns]
     if missing_cols:
         raise ValueError(f"В CSV отсутствуют ожидаемые колонки: {missing_cols}")
