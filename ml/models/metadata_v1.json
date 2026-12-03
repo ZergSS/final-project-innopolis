@@ -1,0 +1,141 @@
+{
+  "model_version": "v1",
+  "architecture": "DefaultBinaryClassifier",
+  "input_dim": 6,
+  "features": [
+    "type_ordinal",
+    "air_temperature_k",
+    "process_temperature_k",
+    "rotational_speed_rpm",
+    "torque_nm",
+    "tool_wear_min"
+  ],
+  "trained_at": "2026-12-03T11:03:24.575810+00:00",
+  "random_seed": 42,
+  "pos_weight": 28.4931,
+  "threshold": 0.7,
+  "val_searched_threshold": 0.395,
+  "val_threshold_metrics": {
+    "threshold": 0.395,
+    "recall": 0.9259,
+    "fpr": 0.1481,
+    "precision": 0.1792,
+    "f1": 0.3003,
+    "meets_br1": 1.0
+  },
+  "test_metrics": {
+    "threshold": 0.7,
+    "roc_auc": 0.9713,
+    "pr_auc": 0.6738,
+    "recall": 0.8529,
+    "fpr": 0.0492,
+    "precision": 0.3791,
+    "f1": 0.5249,
+    "tn": 1837,
+    "fp": 95,
+    "fn": 10,
+    "tp": 58,
+    "meets_br1_recall": true,
+    "meets_br2_fpr": true
+  },
+  "inference_latency_ms": 0.162,
+  "meets_all_business_requirements": true,
+  "error_analysis": {
+    "threshold": 0.7,
+    "false_negatives_count": 10,
+    "false_positives_count": 95,
+    "fn_breakdown_by_failure_mode": {
+      "TWF": {
+        "total_in_test": 10,
+        "missed_fn": 8,
+        "recall_by_mode": 0.2
+      },
+      "HDF": {
+        "total_in_test": 29,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      },
+      "PWF": {
+        "total_in_test": 13,
+        "missed_fn": 1,
+        "recall_by_mode": 0.9231
+      },
+      "OSF": {
+        "total_in_test": 16,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      },
+      "RNF": {
+        "total_in_test": 4,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      }
+    },
+    "fp_breakdown_by_machine_type": {
+      "L": 72,
+      "M": 20,
+      "H": 3
+    },
+    "hardest_missed_cases": [
+      {
+        "udi": 8507,
+        "type": "L",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 309.6,
+        "rotational_speed_rpm": 1710,
+        "torque_nm": 27.3,
+        "tool_wear_min": 163,
+        "y_proba": 0.1131
+      },
+      {
+        "udi": 7885,
+        "type": "L",
+        "air_temperature_k": 300.8,
+        "process_temperature_k": 312.4,
+        "rotational_speed_rpm": 1465,
+        "torque_nm": 59.1,
+        "tool_wear_min": 91,
+        "y_proba": 0.2702
+      },
+      {
+        "udi": 7088,
+        "type": "L",
+        "air_temperature_k": 300.6,
+        "process_temperature_k": 310.3,
+        "rotational_speed_rpm": 1648,
+        "torque_nm": 30.5,
+        "tool_wear_min": 217,
+        "y_proba": 0.2732
+      },
+      {
+        "udi": 1997,
+        "type": "M",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 308.0,
+        "rotational_speed_rpm": 1416,
+        "torque_nm": 38.2,
+        "tool_wear_min": 198,
+        "y_proba": 0.3824
+      },
+      {
+        "udi": 3696,
+        "type": "L",
+        "air_temperature_k": 302.2,
+        "process_temperature_k": 311.3,
+        "rotational_speed_rpm": 1530,
+        "torque_nm": 37.3,
+        "tool_wear_min": 207,
+        "y_proba": 0.4284
+      }
+    ]
+  },
+  "artifacts": {
+    "model_path": "ml/models/model_v1.pt",
+    "transformer_path": "ml/models/transformer_v1.joblib",
+    "plots": {
+      "roc_curve": "ml/data/roc_curve.png",
+      "pr_curve": "ml/data/pr_curve.png",
+      "confusion_matrix": "ml/data/confusion_matrix.png"
+    }
+  }
+}
