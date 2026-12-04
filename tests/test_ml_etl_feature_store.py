@@ -165,4 +165,6 @@ def test_online_feature_store_and_web_scraper() -> None:
     specs = asyncio.run(fetch_and_enrich_specs(source_url=None, store=store))
     assert set(specs.keys()) == {"L", "M", "H"}
     assert store.get_machine_spec("H")["max_tool_wear_min"] == 240  # type: ignore[index]
-    assert parse_specs_from_html("<table><tr><th>machine_type</th></tr></table>") == {}
+    
+    with pytest.raises(ValueError, match="не найдена таблица"):
+            parse_specs_from_html("<table><tr><th>machine_type</th></tr></table>")
