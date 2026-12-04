@@ -108,7 +108,7 @@ app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     lifespan=lambda _: AppLifespan(),
-    telemetry=False,
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 
