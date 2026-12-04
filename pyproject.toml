@@ -6,16 +6,32 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "aiokafka>=0.15.0",
+    "aiosqlite>=0.22.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.165.1",
+    "greenlet>=3.5.6",
     "httpx>=0.29.0",
     "ipykernel>=7.4.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
     "plotly>=7.1.0",
+    "psycopg2-binary>=2.9.13",
+    "pydantic-settings>=2.16.4",
     "redis>=8.2.0",
     "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
-    "sqlalchemy>=2.1.9",
+    "sqlalchemy[asyncio]>=2.1.9",
     "streamlit>=1.67.0",
     "ucimlrepo>=0.0.7",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.22.1",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
 ]
