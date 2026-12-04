@@ -1,0 +1,168 @@
+"""Unit-тесты для ML-ядра, ETL-пайплайна и Feature Store."""
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from etl.clean import clean_dataframe
+from etl.feature_pipeline import build_features_df
+from etl.load_raw import COLUMN_RENAME_MAP
+from feature_store.online import FeatureStoreConfig, OnlineFeatureStore
+from feature_store.scraper import fetch_and_enrich_specs, parse_specs_from_html
+from ml.baseline import load_prepared_split, run_baselines
+from ml.evaluate import analyze_prediction_errors, evaluate_binary_classifier
+from ml.experiments import compare_algorithms_cv, verify_hypotheses
+from ml.inference import InferenceService
+from ml.train import select_business_threshold
+
+
+def test_etl_clean_and_feature_pipeline_no_leakage(synthetic_ai4i_csv: Path) -> None:
+    """Проверяет фильтрацию дубликатов/выбросов и отсутствие подтипов отказа в признаках."""
+    raw_df = pd.read_csv(synthetic_ai4i_csv).rename(columns=COLUMN_RENAME_MAP)
+
+    # Добавляем дубликат UDI и запись с нефизичной температурой
+    dirty_df = pd.concat([raw_df, raw_df.iloc[:2]], ignore_index=True)
+    dirty_df.loc[len(dirty_df)] = dirty_df.iloc[0]
+    dirty_df.loc[len(dirty_df) - 1, "udi"] = 999999
+    dirty_df.loc[len(dirty_df) - 1, "air_temperature_k"] = 999.0
+
+    cleaned = clean_dataframe(dirty_df)
+    assert len(cleaned) == len(raw_df)
+    assert cleaned["udi"].nunique() == len(raw_df)
+
+    base_features = build_features_df(cleaned, include_enriched=False)
+    enriched_features = build_features_df(cleaned, include_enriched=True)
+
+    forbidden_cols = {"twf", "hdf", "pwf", "osf", "rnf"}
+    assert forbidden_cols.isdisjoint(base_features.columns)
+    assert forbidden_cols.isdisjoint(enriched_features.columns)
+    assert "mechanical_power_w" in enriched_features.columns
+    assert "wear_rate_norm" in enriched_features.columns
+
+
+def test_business_threshold_and_error_analysis(
+    synthetic_ai4i_csv: Path,
+    trained_artifacts: dict[str, Any],
+) -> None:
+    """Проверяет подбор порога по BR-1/BR-2, графики оценки и разбор ошибок."""
+    y_true = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1])
+    y_proba = np.array([0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.85, 0.72, 0.78, 0.90, 0.65])
+
+    thr, summary = select_business_threshold(y_true, y_proba, min_recall=0.75, max_fpr=0.15)
+    assert summary["fpr"] < 0.15
+    assert 0.05 <= thr <= 0.95
+
+    _, _, _, y_test, test_meta = load_prepared_split(csv_path=synthetic_ai4i_csv)
+    service = InferenceService(
+        model_path=trained_artifacts["model_path"],
+        transformer_path=trained_artifacts["transformer_path"],
+        metadata_path=trained_artifacts["metadata_path"],
+        device="cpu",
+    )
+
+    probas = np.array(
+        [
+            service.predict_single(
+                machine_type=row["type"],
+                air_temperature_k=row["air_temperature_k"],
+                process_temperature_k=row["process_temperature_k"],
+                rotational_speed_rpm=int(row["rotational_speed_rpm"]),
+                torque_nm=row["torque_nm"],
+                tool_wear_min=int(row["tool_wear_min"]),
+            )["failure_probability"]
+            for _, row in test_meta.iterrows()
+        ]
+    )
+
+    plots_dir = trained_artifacts["model_path"].parent / "eval_plots"
+    eval_res = evaluate_binary_classifier(
+        y_true=y_test.to_numpy(),
+        y_proba=probas,
+        threshold=0.70,
+        test_meta=test_meta,
+        output_dir=plots_dir,
+    )
+    assert Path(eval_res["plots"]["roc_curve"]).exists()
+    assert Path(eval_res["plots"]["confusion_matrix"]).exists()
+
+    err_analysis = analyze_prediction_errors(test_meta, y_test.to_numpy(), probas, threshold=0.70)
+    assert "fn_breakdown_by_failure_mode" in err_analysis
+    assert "TWF" in err_analysis["fn_breakdown_by_failure_mode"]
+
+
+def test_baselines_and_experiments_pipeline(
+    synthetic_ai4i_csv: Path,
+    tmp_path: Path,
+) -> None:
+    """Проверяет запуск baseline-моделей, 3-fold CV и проверку гипотез H1-H5."""
+    baseline_out = tmp_path / "baseline.json"
+    results = run_baselines(csv_path=synthetic_ai4i_csv, output_path=baseline_out)
+    assert len(results) == 2
+    assert baseline_out.exists()
+
+    X_train, X_test, y_train, y_test, _ = load_prepared_split(csv_path=synthetic_ai4i_csv)
+    cv_df = compare_algorithms_cv(X_train, y_train, n_splits=3)
+    assert len(cv_df) == 5
+    assert "cv_pr_auc_mean" in cv_df.columns
+
+    hyp_report = verify_hypotheses(X_train, X_test, y_train, y_test)
+    assert set(hyp_report.keys()) == {
+        "H1_class_weighting",
+        "H2_mlp_vs_logreg",
+        "H3_business_threshold",
+        "H4_ordinal_vs_onehot",
+        "H5_physics_features",
+    }
+
+
+def test_online_feature_store_and_web_scraper() -> None:
+    """Проверяет OnlineFeatureStore (через in-memory mock Redis) и парсер справочника."""
+
+    class _FakeRedis:
+        def __init__(self) -> None:
+            self.storage: dict[str, str] = {}
+
+        def ping(self) -> bool:
+            return True
+
+        def setex(self, name: str, time: int, value: str) -> None:
+            self.storage[name] = value
+
+        def set(self, name: str, value: str) -> None:
+            self.storage[name] = value
+
+        def get(self, name: str) -> str | None:
+            return self.storage.get(name)
+
+        def mget(self, keys: list[str]) -> list[str | None]:
+            return [self.storage.get(k) for k in keys]
+
+        def pipeline(self, transaction: bool = False) -> _FakeRedis:
+            return self
+
+        def execute(self) -> list[bool]:
+            return [True]
+
+    fake_redis = _FakeRedis()
+    store = OnlineFeatureStore(
+        config=FeatureStoreConfig(key_prefix="test:ai4i"),
+        redis_client=fake_redis,  # type: ignore[arg-type]
+    )
+    assert store.health_check() is True
+
+    store.put_entity_features("L47181", {"torque_nm": 42.8, "tool_wear_min": 108})
+    loaded = store.get_entity_features("L47181")
+    assert loaded is not None and loaded["torque_nm"] == pytest.approx(42.8)
+
+    batch = store.get_batch_features(["L47181", "MISSING"])
+    assert list(batch.keys()) == ["L47181"]
+
+    specs = asyncio.run(fetch_and_enrich_specs(source_url=None, store=store))
+    assert set(specs.keys()) == {"L", "M", "H"}
+    assert store.get_machine_spec("H")["max_tool_wear_min"] == 240  # type: ignore[index]
+    assert parse_specs_from_html("<table><tr><th>machine_type</th></tr></table>") == {}
