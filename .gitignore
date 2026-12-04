@@ -1,5 +1,4 @@
 .git
-.github
 .venv
 data/
 notebooks/build_notebooks.py
@@ -18,3 +17,5 @@ docs/*.pdf
 .env
 Template.pptx
 uv.lock
+.github*
+.gitignore
