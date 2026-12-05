@@ -62,7 +62,7 @@ def _predict_from_dict(payload: dict[str, Any]) -> dict[str, Any]:
 class AppLifespan:
     """Асинхронный менеджер жизненного цикла приложения FastAPI."""
 
-    async def __aenter__(self) -> AppLifespan:
+    async def __aenter__(self) -> None:
         await init_db_models()
 
         # 1. Загрузка ML-модели в отдельном потоке (не блокируем event loop)
@@ -97,17 +97,24 @@ class AppLifespan:
             )
             await state.kafka_bus.start()
 
-        return self
-
     async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         if state.kafka_bus is not None:
             await state.kafka_bus.stop()
 
 
+def app_lifespan(_: FastAPI) -> AppLifespan:
+    """Фабрика менеджера жизненного цикла для FastAPI.
+
+    Starlette ожидает от callable ``lifespan`` асинхронный контекстный менеджер,
+    а его ``__aenter__`` обязан вернуть ``dict`` состояния приложения или ``None``.
+    """
+    return AppLifespan()
+
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    lifespan=lambda _: AppLifespan(),
+    lifespan=app_lifespan,
     telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
