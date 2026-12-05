@@ -57,7 +57,7 @@ services:
       retries: 10
 
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: ai4i-kafka-ui
     restart: unless-stopped
     depends_on:
