@@ -41,6 +41,7 @@ try:
         MODEL_VERSION,
         RANDOM_SEED,
         TRANSFORMER_PATH,
+        MODELS_DIR,
     )
 except ImportError:
     RANDOM_SEED = 42
@@ -222,13 +223,14 @@ def train_pipeline(
     model_path: Path = MODEL_PATH,
     transformer_path: Path = TRANSFORMER_PATH,
     metadata_path: Path = METADATA_PATH,
-    plots_dir: Path = DATA_DIR,
+    plots_dir: Path = MODELS_DIR / "eval_plots",
     epochs: int = 80,
     batch_size: int = 128,
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     patience: int = 12,
-    fixed_business_threshold: float | None = 0.70,
+    fixed_business_threshold: float | None = None,
+    threshold_max_fpr: float = 0.10,
     seed: int = RANDOM_SEED,
 ) -> dict[str, Any]:
     """Полный цикл обучения, калибровки бизнес-порога, оценки и сохранения артефактов."""
@@ -332,12 +334,26 @@ def train_pipeline(
     if best_state is not None:
         model.load_state_dict(best_state)
 
-    # Выбор порога по бизнес-критерию на валидационной выборке (или фиксация 0.70)
+    # Выбор порога по бизнес-критерию на валидационной выборке (или фиксация значения).
+    # Ограничение FPR на валидации берётся с запасом к лимиту BR-2 (0.15): выбор
+    # порога ровно на границе при нескольких десятках положительных примеров
+    # не переносится на тест.
     val_proba = predict_probabilities(model, X_val, device)
     searched_threshold, val_threshold_metrics = select_business_threshold(
-        y_val, val_proba, min_recall=0.85, max_fpr=0.15, target_threshold=0.70
+        y_val, val_proba, min_recall=0.85, max_fpr=threshold_max_fpr, target_threshold=0.70
     )
     final_threshold = fixed_business_threshold if fixed_business_threshold is not None else searched_threshold
+    threshold_rationale = (
+        f"Порог зафиксирован значением {fixed_business_threshold}: найденный на валидации "
+        f"{searched_threshold} дал FPR={val_threshold_metrics.get('fpr')}."
+        if fixed_business_threshold is not None
+        else (
+            f"Порог {searched_threshold} выбран на валидации как максимальный recall при "
+            f"FPR < {threshold_max_fpr} (запас к лимиту BR-2 = 0.15), val recall="
+            f"{val_threshold_metrics.get('recall')}, val FPR={val_threshold_metrics.get('fpr')}. "
+            "Тестовая выборка для выбора порога не использовалась."
+        )
+    )
 
     # Финальная оценка на отложенной тестовой выборке
     test_proba = predict_probabilities(model, X_test, device)
@@ -367,9 +383,14 @@ def train_pipeline(
         "random_seed": seed,
         "pos_weight": round(pos_weight_value, 4),
         "threshold": final_threshold,
+        "threshold_rationale": threshold_rationale,
         "val_searched_threshold": searched_threshold,
         "val_threshold_metrics": val_threshold_metrics,
         "test_metrics": eval_report["metrics"],
+        "test_confidence_intervals": eval_report["confidence_intervals"],
+        "br1_recall_established": bool(
+            eval_report["confidence_intervals"]["recall"]["lower"] >= 0.85
+        ),
         "inference_latency_ms": latency_ms,
         "meets_all_business_requirements": bool(
             eval_report["metrics"]["meets_br1_recall"]
