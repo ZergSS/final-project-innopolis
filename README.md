@@ -1,63 +1,78 @@
 # AI4I Predictive Maintenance — Система предиктивного обслуживания промышленного оборудования
 
-End-to-end ML-платформа для прогнозирования отказов промышленного оборудования в реальном времени по телеметрии датчиков (на базе датасета **AI4I 2020 Predictive Maintenance Dataset**).
+End-to-end ML-платформа для прогнозирования отказов промышленного оборудования по телеметрии датчиков (датасет **AI4I 2020 Predictive Maintenance Dataset**, 10 000 записей, 3.39% отказов).
 
 ## Ключевые показатели системы
 
-| Требование / Метрика | Целевое значение | Фактическое значение (test) | Статус |
-|---|---|---|---|
-| **BR-1: Recall (полнота выявления отказов)** | $\ge 0.85$ | **0.858** (порог `0.70`) | Выполнено |
-| **BR-2: FPR (доля ложных тревог)** | $< 0.15$ | **0.047** | Выполнено |
-| **BR-3: Время инференса (одиночный запрос)** | $< 50\text{ мс}$ | **~0.93 мс** | Выполнено |
-| **ROC-AUC / PR-AUC** | — | **0.966 / 0.640** | — |
+Числа берутся из `ml/models/metadata_v1.json` (прогон `python -m ml.train`, seed 42) и воспроизводятся командой из раздела «Быстрый старт».
+
+| Требование / Метрика | Целевое значение | Фактическое значение (test) | 95% ДИ | Статус |
+|---|---|---|---|---|
+| **BR-1: Recall (полнота выявления отказов)** | $\ge 0.85$ | **0.897** (порог `0.455`) | 0.802 – 0.949 | Точечно выполнено, статистически не доказано |
+| **BR-2: FPR (доля ложных тревог)** | $< 0.15$ | **0.086** | 0.074 – 0.099 | Выполнено |
+| **BR-3: Время инференса (одиночный запрос)** | < 50 мс | **0.036 мс** (CPU) | — | Выполнено |
+| **ROC-AUC / PR-AUC** | — | **0.973 / 0.704** | 0.957–0.986 / 0.589–0.798 | Базовая ставка PR-AUC = 0.034 |
+
+Порог выбирается на валидационной выборке (максимум recall при FPR < 0.10 — с запасом к лимиту BR-2), тест для выбора порога не используется. Полный разбор, чувствительность к порогу и ограничения — в [`docs/04_model_evaluation.md`](docs/04_model_evaluation.md).
 
 ## Архитектура и структура репозитория
 
 ```text
 ai4i-predictive-maintenance/
 ├── app/                # Асинхронный FastAPI backend, ORM SQLAlchemy 2.0, Kafka Producer/Consumer
-├── ml/                 # ML-ядро: препроцессинг (анти-leakage), PyTorch MLP, baseline, CV, оценка ошибок
+├── ml/                 # ML-ядро: download_data, features (анти-leakage), model, train, evaluate, inference
 ├── etl/                # Пайплайны загрузки, очистки и генерации признаков
 ├── sql/                # Многослойное хранилище PostgreSQL (raw -> cleaned -> features -> enriched)
 ├── feature_store/      # Online Feature Store на базе Redis + обогащение нормативов (Web Scraping)
+├── simulator/          # Симулятор потока телеметрии в Kafka
+├── ui/                 # Streamlit-интерфейс оператора (вероятность отказа, уровень риска, история)
 ├── notebooks/          # Воспроизводимые ноутбуки: EDA (01), Baseline (02), Эксперименты (03), Финал (04)
-├── docs/               # Спецификация требований, архитектурная диаграмма, план экспериментов и A/B-теста
+├── docs/               # Требования, архитектура, план экспериментов и A/B-теста, оценка модели
 ├── tests/              # Unit- и интеграционные тесты (pytest + pytest-asyncio + pytest-cov)
-└── docker-compose.yml  # Полный стек: PostgreSQL 16, Redis 7, Redpanda, Kafka UI, FastAPI, Gradio UI, Simulator
+└── docker-compose.yml  # Полный стек: PostgreSQL 16, Redis 7, Redpanda, Kafka UI, FastAPI, Streamlit UI, Simulator
+```
 
 ## Быстрый старт
+
 ### 1. Локальный запуск в виртуальном окружении (uv)
 
 ```bash
 cp .env.example .env
-uv sync
-uv run python -m ml.train
+uv sync --locked
+uv run python -m ml.download_data      # скачивает AI4I 2020 и проверяет схему
+uv run python -m ml.train              # обучает модель, пишет artifacts + metadata + графики
 uv run pytest --cov=app --cov=ml --cov=etl --cov=feature_store
 ```
 
-### 2. Запуск в Docker-контейнере
+Запуск сервиса:
+
+```bash
+uv run uvicorn app.main:app --port 8000
+```
+
+### 2. Запуск в Docker
 
 ```bash
 cp .env.example .env
-uv export --no-hashes -o requirements.txt
+uv export --format requirements-txt --no-dev --no-hashes -o requirements.txt
 docker compose up -d --build
 ```
+
 После запуска сервисов доступны:
 
- - FastAPI Swagger UI: http://localhost:8000/docs
+- FastAPI Swagger UI: http://localhost:8000/docs
+- Health / Readiness: http://localhost:8000/healthz, http://localhost:8000/readyz
+- Streamlit Dashboard: http://localhost:7860
+- Kafka UI (Redpanda): http://localhost:8085
 
- - Health / Readiness: http://localhost:8000/healthz, http://localhost:8000/readyz
-
- - Gradio Dashboard: http://localhost:7860
-
- - Kafka UI (Redpanda): http://localhost:8085
-
- ---
+---
 
 ### Проверка покрытия
 
-Убедитесь, что в `.venv` установлены пакеты для тестов и зависимостей (`uv add --dev pytest pytest-asyncio pytest-cov aiosqlite httpx` и `uv add redis`), а затем выполните:
-
 ```bash
-uv run pytest --cov=app --cov=ml --cov=etl --cov=feature_store --cov-report=term-missing
+uv run pytest --cov=app --cov=ml --cov=etl --cov=feature_store --cov-report=term-missing --cov-fail-under=60
 ```
+
+## Ограничения
+
+Данные AI4I синтетические: метки отказов сгенерированы детерминированными правилами от `torque × wear` и разницы температур, поэтому модель в значительной части восстанавливает известную функцию, а не открывает новую закономерность. Перенос на реальное оборудование не проверялся; тест содержит 68 отказов, что даёт полуширину доверительного интервала для recall около 7 п.п.
