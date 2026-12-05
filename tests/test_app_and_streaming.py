@@ -5,13 +5,36 @@ from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import AsyncMock
 
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import main as app_module
+from app.config import settings
 from app.kafka_bus import KafkaEventBus
 from app.schemas import SensorFeaturesInput, TelemetryCreate
+
+
+async def _run_asgi_lifespan(target: Any) -> list[dict[str, Any]]:
+    """Проигрывает ASGI-lifespan (startup и shutdown) так же, как это делает uvicorn.
+
+    ``httpx.ASGITransport`` события жизненного цикла не отправляет, поэтому без такого
+    прогона поломка в ``lifespan`` приложения остаётся незамеченной тестами.
+    """
+    scope = {"type": "lifespan", "asgi": {"version": "3.0", "spec_version": "2.0"}, "state": {}}
+    incoming: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    incoming.put_nowait({"type": "lifespan.startup"})
+    incoming.put_nowait({"type": "lifespan.shutdown"})
+    sent: list[dict[str, Any]] = []
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    await asyncio.wait_for(target(scope, incoming.get, send), timeout=120)
+    return sent
 
 
 def test_sensor_schema_validation_bounds_and_thermodynamics() -> None:
@@ -47,6 +70,25 @@ def test_sensor_schema_validation_bounds_and_thermodynamics() -> None:
             torque_nm=180.0,
             tool_wear_min=50,
         )
+
+
+@pytest.mark.asyncio
+async def test_app_lifespan_startup_initializes_db_and_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Проверяет, что жизненный цикл приложения проходит как в uvicorn: старт и остановка."""
+    init_db = AsyncMock()
+    monkeypatch.setattr(app_module, "init_db_models", init_db)
+    monkeypatch.setattr(settings, "kafka_enabled", False)
+    monkeypatch.setattr(app_module.state, "inference_service", None)
+
+    sent = await _run_asgi_lifespan(app_module.app)
+
+    assert [message["type"] for message in sent] == [
+        "lifespan.startup.complete",
+        "lifespan.shutdown.complete",
+    ]
+    init_db.assert_awaited_once()
+    assert app_module.state.inference_service is not None
+    assert app_module.state.inference_service.model_version == "v1"
 
 
 @pytest.mark.asyncio
