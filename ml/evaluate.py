@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 import matplotlib
@@ -25,7 +26,6 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 logger = logging.getLogger("ml.evaluate")
 
-
 @dataclass(frozen=True, slots=True)
 class EvaluationMetrics:
     """Полный набор метрик бинарной классификации при выбранном пороге."""
@@ -46,7 +46,6 @@ class EvaluationMetrics:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-
 
 def compute_classification_metrics(
     y_true: np.ndarray,
@@ -79,6 +78,93 @@ def compute_classification_metrics(
         meets_br2_fpr=bool(fpr < 0.15),
     )
 
+def wilson_interval(
+    successes: int,
+    total: int,
+    confidence: float = 0.95,
+) -> dict[str, float]:
+    """Доверительный интервал Уилсона для доли (устойчив при малых ``total``).
+
+    Recall на тесте считается по десяткам положительных примеров, поэтому
+    точечная оценка без интервала не позволяет сказать, выполнено ли требование
+    BR-1 (recall >= 0.85) или это совпадение.
+    """
+    if total <= 0:
+        return {"estimate": float("nan"), "lower": float("nan"), "upper": float("nan")}
+    z = NormalDist().inv_cdf(1.0 - (1.0 - confidence) / 2.0)
+    p = successes / total
+    denominator = 1.0 + z * z / total
+    center = (p + z * z / (2.0 * total)) / denominator
+    half_width = z * (p * (1.0 - p) / total + z * z / (4.0 * total * total)) ** 0.5 / denominator
+    return {
+        "estimate": round(float(p), 4),
+        "lower": round(float(max(0.0, center - half_width)), 4),
+        "upper": round(float(min(1.0, center + half_width)), 4),
+    }
+
+def bootstrap_auc_intervals(
+    y_true: np.ndarray,
+    y_proba: np.ndarray,
+    n_bootstrap: int = 1000,
+    confidence: float = 0.95,
+    seed: int = 42,
+) -> dict[str, dict[str, float]]:
+    """Перцентильный bootstrap-интервал для ROC-AUC и PR-AUC."""
+    y_true_arr = np.asarray(y_true, dtype=int)
+    y_proba_arr = np.asarray(y_proba, dtype=float)
+    rng = np.random.default_rng(seed)
+    n_obs = len(y_true_arr)
+    roc_scores: list[float] = []
+    pr_scores: list[float] = []
+    for _ in range(n_bootstrap):
+        idx = rng.integers(0, n_obs, n_obs)
+        sample_true = y_true_arr[idx]
+        if sample_true.min() == sample_true.max():
+            continue
+        roc_scores.append(float(roc_auc_score(sample_true, y_proba_arr[idx])))
+        pr_scores.append(float(average_precision_score(sample_true, y_proba_arr[idx])))
+
+    alpha = (1.0 - confidence) / 2.0
+    result: dict[str, dict[str, float]] = {}
+    for name, values, point in (
+        ("roc_auc", roc_scores, float(roc_auc_score(y_true_arr, y_proba_arr))),
+        ("pr_auc", pr_scores, float(average_precision_score(y_true_arr, y_proba_arr))),
+    ):
+        if not values:
+            continue
+        result[name] = {
+            "estimate": round(point, 4),
+            "lower": round(float(np.quantile(values, alpha)), 4),
+            "upper": round(float(np.quantile(values, 1.0 - alpha)), 4),
+        }
+    return result
+
+def metric_confidence_intervals(
+    metrics: EvaluationMetrics,
+    y_true: np.ndarray,
+    y_proba: np.ndarray,
+    confidence: float = 0.95,
+    n_bootstrap: int = 1000,
+) -> dict[str, Any]:
+    """Собирает интервалы для всех метрик, на которые опираются требования BR-1/BR-2."""
+    positives = metrics.tp + metrics.fn
+    negatives = metrics.tn + metrics.fp
+    auc_intervals = bootstrap_auc_intervals(
+        y_true, y_proba, n_bootstrap=n_bootstrap, confidence=confidence
+    )
+    return {
+        "confidence_level": confidence,
+        "recall": {**wilson_interval(metrics.tp, positives, confidence), "method": "wilson"},
+        "fpr": {**wilson_interval(metrics.fp, negatives, confidence), "method": "wilson"},
+        "precision": {
+            **wilson_interval(metrics.tp, metrics.tp + metrics.fp, confidence),
+            "method": "wilson",
+        },
+        "roc_auc": {**auc_intervals.get("roc_auc", {}), "method": "bootstrap"},
+        "pr_auc": {**auc_intervals.get("pr_auc", {}), "method": "bootstrap"},
+        "test_positives": positives,
+        "test_negatives": negatives,
+    }
 
 def save_evaluation_plots(
     y_true: np.ndarray,
@@ -146,7 +232,6 @@ def save_evaluation_plots(
 
     return {"roc_curve": str(roc_path), "pr_curve": str(pr_path), "confusion_matrix": str(cm_path)}
 
-
 def analyze_prediction_errors(
     test_meta: pd.DataFrame,
     y_true: np.ndarray,
@@ -195,7 +280,6 @@ def analyze_prediction_errors(
         "hardest_missed_cases": fn_df.sort_values("y_proba").head(5)[hard_fn_cols].to_dict(orient="records"),
     }
 
-
 def evaluate_binary_classifier(
     y_true: np.ndarray,
     y_proba: np.ndarray,
@@ -205,7 +289,13 @@ def evaluate_binary_classifier(
 ) -> dict[str, Any]:
     metrics = compute_classification_metrics(y_true, y_proba, threshold=threshold)
     plots = save_evaluation_plots(y_true, y_proba, threshold=threshold, output_dir=output_dir)
-    result: dict[str, Any] = {"metrics": metrics.to_dict(), "plots": plots}
+    result: dict[str, Any] = {
+        "metrics": metrics.to_dict(),
+        "confidence_intervals": metric_confidence_intervals(
+            metrics, y_true=np.asarray(y_true), y_proba=np.asarray(y_proba)
+        ),
+        "plots": plots,
+    }
     if test_meta is not None:
         result["error_analysis"] = analyze_prediction_errors(
             test_meta=test_meta, y_true=y_true, y_proba=y_proba, threshold=threshold
