@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+
+CHART_WINDOW_SECONDS = 60
+CHART_REFRESH_SECONDS = 2
 
 RISK_COLORS = {
     "CRITICAL": "#c0392b",
@@ -162,8 +166,97 @@ def render_manual_prediction() -> None:
     st.dataframe(history, use_container_width=True)
 
 
+def build_risk_chart(
+    df: pd.DataFrame,
+    equipment_id: str,
+) -> go.Figure:
+    """Создаёт интерактивный график риска за последнюю минуту."""
+    now = datetime.now(timezone.utc)
+    window_start = now - timedelta(seconds=CHART_WINDOW_SECONDS)
+
+    window_df = df[
+        (df["created_at"] >= window_start)
+        & (df["created_at"] <= now)
+    ].copy()
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=window_df["created_at"],
+            y=window_df["failure_probability"] * 100,
+            mode="lines+markers",
+            name="Вероятность отказа",
+            line={
+                "color": "#3498db",
+                "width": 2,
+            },
+            marker={
+                "size": 6,
+            },
+            customdata=window_df[["risk_level"]].to_numpy(),
+            hovertemplate=(
+                "Время: %{x|%H:%M:%S}<br>"
+                "Вероятность: %{y:.2f}%<br>"
+                "Риск: %{customdata[0]}"
+                "<extra></extra>"
+            ),
+        )
+    )
+
+    fig.add_hline(
+        y=50,
+        line_dash="dash",
+        line_color="#e67e22",
+        annotation_text="WARNING — 50%",
+        annotation_position="top left",
+    )
+
+    fig.add_hline(
+        y=70,
+        line_dash="dash",
+        line_color="#c0392b",
+        annotation_text="CRITICAL — 70%",
+        annotation_position="top left",
+    )
+
+    fig.update_layout(
+        title=f"Вероятность отказа — {equipment_id}",
+        xaxis_title="Время",
+        yaxis_title="Вероятность отказа, %",
+        yaxis={
+            "range": [0, 100],
+            "fixedrange": False,
+        },
+        xaxis={
+            "type": "date",
+            "range": [
+                window_start.isoformat(),
+                now.isoformat(),
+            ],
+            "fixedrange": False,
+        },
+        hovermode="x unified",
+        height=450,
+        margin={
+            "l": 40,
+            "r": 30,
+            "t": 65,
+            "b": 40,
+        },
+        legend={
+            "orientation": "h",
+            "y": 1.12,
+        },
+        uirevision=f"equipment-{equipment_id}",
+    )
+
+    return fig
+
+
+@st.fragment(run_every=f"{CHART_REFRESH_SECONDS}s")
 def render_equipment_monitoring() -> None:
-    """График истории вероятности отказа выбранного станка."""
+    """Автоматически обновляемый мониторинг оборудования."""
     st.divider()
     st.header("Мониторинг оборудования")
 
@@ -240,9 +333,16 @@ def render_equipment_monitoring() -> None:
         st.info("Нет корректных данных для построения графика.")
         return
 
+    now = datetime.now(timezone.utc)
+    window_start = now - timedelta(seconds=CHART_WINDOW_SECONDS)
+
+    window_df = df[
+        (df["created_at"] >= window_start)
+        & (df["created_at"] <= now)
+    ]
+
     st.subheader(f"История риска отказа: {selected_equipment}")
 
-    total_predictions = len(df)
     latest = df.iloc[-1]
     latest_probability = float(latest["failure_probability"])
     latest_risk = str(latest["risk_level"])
@@ -260,36 +360,31 @@ def render_equipment_monitoring() -> None:
     )
 
     metric_col3.metric(
-        "Количество прогнозов",
-        total_predictions,
+        "Измерений за минуту",
+        len(window_df),
     )
 
-    chart_df = pd.DataFrame(
-        {
-            "Время": df["created_at"],
-            "Вероятность отказа, %": (
-                df["failure_probability"] * 100
-            ),
-            "WARNING, %": 50.0,
-            "CRITICAL, %": 70.0,
-        }
-    ).set_index("Время")
+    fig = build_risk_chart(df, selected_equipment)
 
-    st.line_chart(
-        chart_df,
-        y=[
-            "Вероятность отказа, %",
-            "WARNING, %",
-            "CRITICAL, %",
-        ],
-        height=400,
+    st.plotly_chart(
+        fig,
         use_container_width=True,
+        key=f"risk_chart_{selected_equipment}",
+        config={
+            "scrollZoom": True,
+            "displaylogo": False,
+            "responsive": True,
+        },
     )
 
     st.caption(
-        "Пороговые линии: 50% — WARNING, "
-        "70% — CRITICAL. "
-        "График показывает сохранённые прогнозы из PostgreSQL."
+        "Отображается скользящее окно последних 60 секунд. "
+        "Обновление каждые 2 секунды. "
+        "Пороговые линии: WARNING — 50%, CRITICAL — 70%."
+    )
+
+    st.caption(
+        f"Последнее обновление: {now:%H:%M:%S UTC}"
     )
 
     st.subheader("История прогнозов выбранного станка")
