@@ -1,3 +1,4 @@
+
 services:
   db:
     image: postgres:16-alpine
@@ -69,6 +70,22 @@ services:
     ports:
       - "8085:8080"
 
+  migrate:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    container_name: ai4i-migrate
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-predictive_maintenance}
+      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-predictive_maintenance}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -90,6 +107,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       redpanda:
