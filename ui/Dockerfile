@@ -1,3 +1,4 @@
+
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -6,7 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN pip install --upgrade pip && pip install "streamlit>=1.67.0" "httpx>=0.29.0"
+RUN pip install --upgrade pip && \
+    pip install \
+        "streamlit>=1.67.0" \
+        "httpx>=0.29.0" \
+        "pandas>=3.1.1" \
+        "plotly>=7.1.0"
 
 COPY ui/ ./ui/
 
