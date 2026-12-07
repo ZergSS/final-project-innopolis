@@ -1,3 +1,4 @@
+
 """ORM-модели SQLAlchemy 2.0 для справочника оборудования, телеметрии и прогнозов."""
 from __future__ import annotations
 
@@ -46,7 +47,11 @@ class Telemetry(Base):
 
     __tablename__ = "telemetry"
     __table_args__ = (
-        UniqueConstraint("equipment_id", "timestamp", name="uq_telemetry_equipment_ts"),
+        UniqueConstraint(
+            "equipment_id",
+            "timestamp",
+            name="uq_telemetry_equipment_ts",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -70,6 +75,13 @@ class PredictionRecord(Base):
     """Результат прогнозирования отказа модели для телеметрии."""
 
     __tablename__ = "predictions"
+    __table_args__ = (
+        UniqueConstraint(
+            "telemetry_id",
+            "model_version",
+            name="uq_predictions_telemetry_model",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     telemetry_id: Mapped[int | None] = mapped_column(
