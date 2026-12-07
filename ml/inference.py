@@ -139,10 +139,18 @@ class InferenceService:
         probability = float(torch.sigmoid(logits).cpu().item())
         is_failure = probability >= active_threshold
 
+        risk_level = (
+            "CRITICAL"
+            if probability >= 0.70
+            else "WARNING"
+            if probability >= 0.50
+            else "NORMAL"
+        )
+
         return {
             "failure_probability": round(probability, 6),
             "predicted_failure": int(is_failure),
-            "risk_level": "CRITICAL" if is_failure else ("WARNING" if probability >= active_threshold * 0.7 else "NORMAL"),
+            "risk_level": risk_level,
             "threshold": active_threshold,
             "model_version": self.model_version,
         }
