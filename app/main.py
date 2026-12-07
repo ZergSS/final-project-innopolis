@@ -1,3 +1,4 @@
+
 """FastAPI-приложение системы предиктивного обслуживания промышленного оборудования."""
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
 from app.config import settings
-from app.database import async_session_factory, check_db_health, get_db_session, init_db_models
+from app.database import async_session_factory, check_db_health, get_db_session
 from app.kafka_bus import KafkaEventBus
 from app.schemas import (
     BulkIngestRequest,
@@ -63,9 +64,9 @@ class AppLifespan:
     """Асинхронный менеджер жизненного цикла приложения FastAPI."""
 
     async def __aenter__(self) -> None:
-        await init_db_models()
+        # Схема БД управляется Alembic отдельно от запуска FastAPI.
 
-        # 1. Загрузка ML-модели в отдельном потоке (не блокируем event loop)
+        # 1. Загрузка ML-модели в отдельном потоке (не блокируем event loop).
         loop = asyncio.get_running_loop()
         try:
             state.inference_service = await loop.run_in_executor(
@@ -80,12 +81,13 @@ class AppLifespan:
             logger.error("Не удалось загрузить ML-модель при старте: %s", exc)
             state.inference_service = None
 
-        # 2. Инициализация Online Feature Store (Redis)
+        # 2. Инициализация Online Feature Store (Redis).
         state.feature_store = OnlineFeatureStore(
             config=FeatureStoreConfig(redis_url=settings.redis_url)
         )
 
-        # 3. Запуск Kafka Producer/Consumer (graceful degradation при недоступности брокера)
+        # 3. Запуск Kafka Producer/Consumer
+        # (graceful degradation при недоступности брокера).
         if settings.kafka_enabled:
             state.kafka_bus = KafkaEventBus(
                 session_factory=async_session_factory,
@@ -97,7 +99,12 @@ class AppLifespan:
             )
             await state.kafka_bus.start()
 
-    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+    async def __aexit__(
+        self,
+        exc_type: Any,
+        exc_val: Any,
+        exc_tb: Any,
+    ) -> None:
         if state.kafka_bus is not None:
             await state.kafka_bus.stop()
 
@@ -140,7 +147,11 @@ async def readyz() -> dict[str, Any]:
     """Readiness-проба: проверяет готовность модели, PostgreSQL и Redis."""
     db_ok = await check_db_health()
     model_ok = state.inference_service is not None
-    redis_ok = state.feature_store.health_check() if state.feature_store is not None else False
+    redis_ok = (
+        state.feature_store.health_check()
+        if state.feature_store is not None
+        else False
+    )
 
     is_ready = db_ok and model_ok
     return {
@@ -153,7 +164,11 @@ async def readyz() -> dict[str, Any]:
     }
 
 
-@app.get(f"{settings.api_prefix}/model/info", response_model=ModelInfoResponse, tags=["ML"])
+@app.get(
+    f"{settings.api_prefix}/model/info",
+    response_model=ModelInfoResponse,
+    tags=["ML"],
+)
 async def get_model_info(
     service: InferenceService = Depends(get_inference_service),
 ) -> ModelInfoResponse:
@@ -169,7 +184,11 @@ async def get_model_info(
     )
 
 
-@app.post(f"{settings.api_prefix}/model/reload", response_model=ModelInfoResponse, tags=["ML"])
+@app.post(
+    f"{settings.api_prefix}/model/reload",
+    response_model=ModelInfoResponse,
+    tags=["ML"],
+)
 async def reload_model() -> ModelInfoResponse:
     """Горячая перезагрузка артефактов модели без остановки API (для CT-пайплайна)."""
     loop = asyncio.get_running_loop()
@@ -191,12 +210,16 @@ async def reload_model() -> ModelInfoResponse:
     return await get_model_info(state.inference_service)
 
 
-@app.post(f"{settings.api_prefix}/predict", response_model=PredictionResponse, tags=["Inference"])
+@app.post(
+    f"{settings.api_prefix}/predict",
+    response_model=PredictionResponse,
+    tags=["Inference"],
+)
 async def predict_only(
     payload: SensorFeaturesInput,
     service: InferenceService = Depends(get_inference_service),
 ) -> PredictionResponse:
-    """Выполняет синхронный по смыслу, но неблокирующий прогноз по вектору датчиков без записи в БД."""
+    """Выполняет прогноз по вектору датчиков без записи в БД."""
     loop = asyncio.get_running_loop()
     t0 = time.perf_counter()
     raw_result = await loop.run_in_executor(
@@ -294,8 +317,14 @@ async def bulk_ingest(
     session: AsyncSession = Depends(get_db_session),
 ) -> BulkIngestResponse:
     """Идемпотентная пакетная загрузка телеметрии без создания дублей."""
-    inserted = await crud.bulk_ingest_telemetry(session=session, items=payload.items)
-    return BulkIngestResponse(received=len(payload.items), inserted=inserted)
+    inserted = await crud.bulk_ingest_telemetry(
+        session=session,
+        items=payload.items,
+    )
+    return BulkIngestResponse(
+        received=len(payload.items),
+        inserted=inserted,
+    )
 
 
 @app.get(
@@ -304,15 +333,20 @@ async def bulk_ingest(
     tags=["Telemetry"],
 )
 async def list_predictions(
-    equipment_id: str | None = Query(default=None, description="Фильтр по идентификатору станка"),
+    equipment_id: str | None = Query(
+        default=None,
+        description="Фильтр по идентификатору станка",
+    ),
     limit: int = Query(default=50, ge=1, le=500),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[PredictionHistoryItem]:
     """Возвращает историю прогнозов модели."""
     records = await crud.get_recent_predictions(
-        session=session, equipment_id=equipment_id, limit=limit
+        session=session,
+        equipment_id=equipment_id,
+        limit=limit,
     )
-    return [PredictionHistoryItem.model_validate(r) for r in records]
+    return [PredictionHistoryItem.model_validate(record) for record in records]
 
 
 @app.get(
@@ -329,7 +363,7 @@ async def fleet_summary(
 
 
 @app.get(
-    f"{settings.api_prefix}/feature-store/{{equipment_id}}",
+    f"{settings.api_prefix}/feature-store/{equipment_id}",
     tags=["Feature Store"],
 )
 async def get_online_features(equipment_id: str) -> dict[str, Any]:
@@ -339,6 +373,7 @@ async def get_online_features(equipment_id: str) -> dict[str, Any]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Online Feature Store (Redis) недоступен.",
         )
+
     features = state.feature_store.get_entity_features(equipment_id)
     if features is None:
         raise HTTPException(
