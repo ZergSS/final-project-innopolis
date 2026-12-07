@@ -1,11 +1,11 @@
+
 """Интеграционные тесты REST API, Pydantic-схем, CRUD и KafkaEventBus."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import AsyncMock
-
-import asyncio
 
 import pytest
 from httpx import AsyncClient
@@ -24,7 +24,11 @@ async def _run_asgi_lifespan(target: Any) -> list[dict[str, Any]]:
     ``httpx.ASGITransport`` события жизненного цикла не отправляет, поэтому без такого
     прогона поломка в ``lifespan`` приложения остаётся незамеченной тестами.
     """
-    scope = {"type": "lifespan", "asgi": {"version": "3.0", "spec_version": "2.0"}, "state": {}}
+    scope = {
+        "type": "lifespan",
+        "asgi": {"version": "3.0", "spec_version": "2.0"},
+        "state": {},
+    }
     incoming: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     incoming.put_nowait({"type": "lifespan.startup"})
     incoming.put_nowait({"type": "lifespan.shutdown"})
@@ -73,10 +77,10 @@ def test_sensor_schema_validation_bounds_and_thermodynamics() -> None:
 
 
 @pytest.mark.asyncio
-async def test_app_lifespan_startup_initializes_db_and_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Проверяет, что жизненный цикл приложения проходит как в uvicorn: старт и остановка."""
-    init_db = AsyncMock()
-    monkeypatch.setattr(app_module, "init_db_models", init_db)
+async def test_app_lifespan_startup_initializes_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Проверяет запуск и остановку приложения без автоматического создания схемы БД."""
     monkeypatch.setattr(settings, "kafka_enabled", False)
     monkeypatch.setattr(app_module.state, "inference_service", None)
 
@@ -86,7 +90,6 @@ async def test_app_lifespan_startup_initializes_db_and_model(monkeypatch: pytest
         "lifespan.startup.complete",
         "lifespan.shutdown.complete",
     ]
-    init_db.assert_awaited_once()
     assert app_module.state.inference_service is not None
     assert app_module.state.inference_service.model_version == "v1"
 
@@ -139,7 +142,10 @@ async def test_predict_and_telemetry_idempotency(api_client: AsyncClient) -> Non
     assert bulk_res.json()["received"] == 1
     assert bulk_res.json()["inserted"] == 0
 
-    history_res = await api_client.get("/api/v1/predictions", params={"equipment_id": "CNC-101"})
+    history_res = await api_client.get(
+        "/api/v1/predictions",
+        params={"equipment_id": "CNC-101"},
+    )
     assert history_res.status_code == 200
     assert len(history_res.json()) >= 1
 

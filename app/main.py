@@ -363,7 +363,7 @@ async def fleet_summary(
 
 
 @app.get(
-    f"{settings.api_prefix}/feature-store/{equipment_id}",
+    f"{settings.api_prefix}/feature-store/{{equipment_id}}",
     tags=["Feature Store"],
 )
 async def get_online_features(equipment_id: str) -> dict[str, Any]:
