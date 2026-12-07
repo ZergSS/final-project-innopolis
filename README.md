@@ -60,10 +60,10 @@ docker compose up -d --build
 
 После запуска сервисов доступны:
 
-- FastAPI Swagger UI: http://localhost:8000/docs
-- Health / Readiness: http://localhost:8000/healthz, http://localhost:8000/readyz
-- Streamlit Dashboard: http://localhost:7860
-- Kafka UI (Redpanda): http://localhost:8085
+ - FastAPI Swagger UI: http://localhost:8001/docs
+ - Health / Readiness: http://localhost:8001/healthz, http://localhost:8001/readyz
+ - Streamlit Dashboard: http://localhost:7860
+ - Kafka UI (Redpanda): http://localhost:8085
 
 ---
 
