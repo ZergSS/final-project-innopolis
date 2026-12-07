@@ -1,3 +1,4 @@
+
 """Асинхронное подключение к БД (SQLAlchemy 2.0 + asyncpg) и проверка доступности."""
 from __future__ import annotations
 
@@ -44,18 +45,6 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
-
-
-async def init_db_models() -> None:
-    """Создаёт таблицы приложения в БД при первом запуске (идемпотентно)."""
-    from app import models  # noqa: F401
-
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        logger.info("Таблицы БД успешно проверены/инициализированы.")
-    except Exception as exc:
-        logger.warning("Не удалось инициализировать таблицы БД при старте: %s", exc)
 
 
 async def check_db_health() -> bool:
