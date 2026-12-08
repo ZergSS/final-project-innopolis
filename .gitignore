@@ -27,5 +27,5 @@ ml/models/eval_plots
 .pyc
 __pycache__
 tools/*
-docs/architecture.png
+
 
