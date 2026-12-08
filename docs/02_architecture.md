@@ -16,7 +16,7 @@
 источник данных → хранение (слои) → подготовка признаков → обучение модели
 → реестр моделей → сервинг (REST API) → потребители (UI, алерты)
                           ↑
-            мониторинг, drift-контроль, непрерывное обучение (CT)
+                 метрики и ручное сопровождение
 ```
 
 Архитектура построена по принципам:
@@ -78,9 +78,7 @@ flowchart TB
         CRU["Служба механиков<br/>(ремонт по состоянию)"]
     end
 
-    subgraph MON["8. Мониторинг и непрерывное обучение"]
-        AIR["Airflow<br/>CT-DAG (еженедельно)<br/>check → retrain → hot reload"]
-        DRIFT["Data Drift контроль"]
+    subgraph MON["8. Мониторинг и сопровождение"]
         LOG["Структурированное логирование"]
         METR["Метрики качества модели<br/>/model/info"]
     end
@@ -119,10 +117,6 @@ flowchart TB
     ALERT --> CRU
     UI --> CRU
 
-    AIR --> TRAIN
-    AIR --> DRIFT
-    DRIFT --> AIR
-    AIR --> API
     API --> LOG
     REG --> METR
 ```
@@ -207,14 +201,14 @@ flowchart TB
 
 | Компонент | Файл | Назначение |
 |---|---|---|
-| UI дашборд | [`ui/app.py`](../ui/app.py) | Дашборд парка, форма прогноза, история отказов (Gradio / Streamlit) |
+| UI дашборд | [`ui/app.py`](../ui/app.py) | Дашборд парка, форма прогноза, история отказов (Streamlit) |
 | Алерты | `alerts.critical` | Уведомление службы механиков при `predicted_label = 1` |
 
-### 3.7 Мониторинг и непрерывное обучение
+### 3.7 Мониторинг и сопровождение
 
 | Компонент | Файл | Назначение |
 |---|---|---|
-| Airflow CT-DAG | [`airflow/dags/predictive_maintenance_ct_dag.py`](../airflow/dags/predictive_maintenance_ct_dag.py) | `check_telemetry_volume → retrain_pytorch_model → hot_reload_model_in_api`, расписание еженедельно |
+| Обучение модели | [`ml/train.py`](../ml/train.py) | Запускается вручную; планировщик автоматического переобучения не настроен |
 | Hot reload | `POST /api/v1/model/reload` | Перечитывание артефактов без остановки сервиса |
 | Метрики модели | `GET /api/v1/model/info` | Версия, порог, метрики качества |
 | Логирование | `app/main.py` | Единый формат логов с уровнем и источником |
@@ -231,8 +225,7 @@ flowchart TB
 | Backend | **FastAPI**, Uvicorn, **Pydantic v2**, pydantic-settings |
 | БД | **PostgreSQL 16**, **SQLAlchemy 2.0 (asyncio)**, asyncpg, **Alembic** |
 | Потоки | **Kafka / Redpanda**, `aiokafka`, kafka-ui |
-| Оркестрация ML | **Apache Airflow** |
-| UI | **Gradio / Streamlit**, httpx |
+| UI | **Streamlit**, httpx |
 | Визуализация | matplotlib, plotly |
 | Инфраструктура | **Docker**, **Docker Compose** |
 | Менеджер зависимостей | **uv** (`pyproject.toml`, `requirements.txt`) |
@@ -277,15 +270,14 @@ UI дашборд / внешний клиент
   → (опционально) сохранение телеметрии и прогноза в БД
 ```
 
-### 5.4 Поток непрерывного обучения (CT)
+### 5.4 Ручное обновление модели
 
 ```text
-Airflow DAG (еженедельно)
-  → check_telemetry_volume (проверка объёма данных)
-  → retrain_pytorch_model (переобучение)
-  → hot_reload_model_in_api (POST /model/reload)
-  → сервис начинает использовать новые веса без простоя
+uv run python -m ml.train (ручное переобучение и сохранение артефактов)
+  → POST /api/v1/model/reload (ручная перезагрузка артефактов)
 ```
+
+Автоматический запуск переобучения по расписанию и автоматический контроль дрейфа не реализованы.
 
 ---
 
@@ -324,12 +316,13 @@ Airflow DAG (еженедельно)
 | Сервис | Образ / Dockerfile | Порт | Назначение |
 |---|---|---|---|
 | `db` | `postgres:16-alpine` | 5432 | Хранилище |
-| `redpanda` | `redpandadata/redpanda` | 19092, 9644 | Kafka-совместимый брокер |
-| `kafka-ui` | `provectuslabs/kafka-ui` | 8080 | Веб-интерфейс брокера |
-| `api` | `app/Dockerfile` | 8001→8000 | FastAPI-бэкенд |
-| `ui` | `ui/Dockerfile` | 7860 / 8501 | UI-интерфейс |
+| `redis` | `redis:7-alpine` | 6379 | Online Feature Store |
+| `redpanda` | `redpandadata/redpanda` | 19092 | Kafka-совместимый брокер |
+| `kafka-ui` | `provectuslabs/kafka-ui` | 8085 | Веб-интерфейс брокера |
+| `migrate` | `app/Dockerfile` | — | Одноразовый запуск миграций |
+| `api` | `app/Dockerfile` | 8000 (fallback 8001) | FastAPI-бэкенд |
+| `ui` | `ui/Dockerfile` | 7860 | Streamlit-интерфейс |
 | `simulator` | `simulator/Dockerfile` | — | Генератор телеметрии |
-| `airflow` | `apache/airflow:2.10.4` | 8085→8080 | CT-пайплайн |
 
 Запуск: `docker compose up -d --build`
 
