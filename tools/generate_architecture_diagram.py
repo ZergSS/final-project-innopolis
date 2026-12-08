@@ -268,9 +268,9 @@ def build_diagram() -> None:
         C_CONSUMER,
         fontsize=8.8,
     )
-    b_airflow = draw_box(
+    b_retrain = draw_box(
         ax, 53, 10.0, 21, 7.6,
-        "Airflow · CT-DAG\n\ncheck → retrain\n→ hot reload\n(еженедельно)",
+        "Непрерывное обучение\nml/train.py\n\nretrain → hot reload\n(еженедельно)",
         C_CONSUMER,
         fontsize=8.8,
     )
@@ -330,9 +330,9 @@ def build_diagram() -> None:
     # Запись прогнозов в БД
     draw_arrow(ax, (b_api[0] + 4, b_api[1]), (b_ops[0] + b_ops[2] - 4, b_ops[1]), rad=-0.28)
 
-    # Airflow → обучение и hot reload
-    draw_arrow(ax, top(b_airflow), bottom(b_train), rad=0.16)
-    draw_arrow(ax, right(b_airflow), left(b_mon), rad=0.0)
+    # Переобучение → обучение и hot reload
+    draw_arrow(ax, top(b_retrain), bottom(b_train), rad=0.16)
+    draw_arrow(ax, right(b_retrain), left(b_mon), rad=0.0)
     draw_arrow(ax, top(b_mon), (b_api[0] + b_api[2] - 5, b_api[1]), rad=-0.20)
 
     # ---------- Легенда ----------

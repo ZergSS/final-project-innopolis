@@ -26,4 +26,6 @@ ml/models/eval_plots
 .codeassistant
 .pyc
 __pycache__
+tools/*
+docs/architecture.png
 
