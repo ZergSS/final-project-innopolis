@@ -1,6 +1,6 @@
 {
   "model_version": "v1",
-  "architecture": "DefaultBinaryClassifier",
+  "architecture": "BinaryClassifier",
   "input_dim": 6,
   "features": [
     "type_ordinal",
@@ -10,45 +10,82 @@
     "torque_nm",
     "tool_wear_min"
   ],
-  "trained_at": "2026-12-03T11:03:24.575810+00:00",
+  "trained_at": "2026-12-08T07:48:29.306568+00:00",
   "random_seed": 42,
   "pos_weight": 28.4931,
-  "threshold": 0.7,
-  "val_searched_threshold": 0.395,
+  "threshold": 0.535,
+  "threshold_rationale": "Порог 0.535 выбран на валидации как максимальный recall при FPR < 0.1 (запас к лимиту BR-2 = 0.15), val recall=0.8519, val FPR=0.0996. Тестовая выборка для выбора порога не использовалась.",
+  "val_searched_threshold": 0.535,
   "val_threshold_metrics": {
-    "threshold": 0.395,
-    "recall": 0.9259,
-    "fpr": 0.1481,
-    "precision": 0.1792,
-    "f1": 0.3003,
+    "threshold": 0.535,
+    "recall": 0.8519,
+    "fpr": 0.0996,
+    "precision": 0.23,
+    "f1": 0.3622,
     "meets_br1": 1.0
   },
   "test_metrics": {
-    "threshold": 0.7,
-    "roc_auc": 0.9713,
-    "pr_auc": 0.6738,
-    "recall": 0.8529,
-    "fpr": 0.0492,
-    "precision": 0.3791,
-    "f1": 0.5249,
-    "tn": 1837,
-    "fp": 95,
-    "fn": 10,
-    "tp": 58,
+    "threshold": 0.535,
+    "roc_auc": 0.9702,
+    "pr_auc": 0.659,
+    "recall": 0.8971,
+    "fpr": 0.0921,
+    "precision": 0.2552,
+    "f1": 0.3974,
+    "tn": 1754,
+    "fp": 178,
+    "fn": 7,
+    "tp": 61,
     "meets_br1_recall": true,
     "meets_br2_fpr": true
   },
-  "inference_latency_ms": 0.162,
+  "test_confidence_intervals": {
+    "confidence_level": 0.95,
+    "recall": {
+      "estimate": 0.8971,
+      "lower": 0.8024,
+      "upper": 0.9492,
+      "method": "wilson"
+    },
+    "fpr": {
+      "estimate": 0.0921,
+      "lower": 0.08,
+      "upper": 0.1059,
+      "method": "wilson"
+    },
+    "precision": {
+      "estimate": 0.2552,
+      "lower": 0.2041,
+      "upper": 0.3141,
+      "method": "wilson"
+    },
+    "roc_auc": {
+      "estimate": 0.9702,
+      "lower": 0.9547,
+      "upper": 0.9823,
+      "method": "bootstrap"
+    },
+    "pr_auc": {
+      "estimate": 0.659,
+      "lower": 0.5372,
+      "upper": 0.7622,
+      "method": "bootstrap"
+    },
+    "test_positives": 68,
+    "test_negatives": 1932
+  },
+  "br1_recall_established": false,
+  "inference_latency_ms": 0.157,
   "meets_all_business_requirements": true,
   "error_analysis": {
-    "threshold": 0.7,
-    "false_negatives_count": 10,
-    "false_positives_count": 95,
+    "threshold": 0.535,
+    "false_negatives_count": 7,
+    "false_positives_count": 178,
     "fn_breakdown_by_failure_mode": {
       "TWF": {
         "total_in_test": 10,
-        "missed_fn": 8,
-        "recall_by_mode": 0.2
+        "missed_fn": 5,
+        "recall_by_mode": 0.5
       },
       "HDF": {
         "total_in_test": 29,
@@ -72,9 +109,9 @@
       }
     },
     "fp_breakdown_by_machine_type": {
-      "L": 72,
-      "M": 20,
-      "H": 3
+      "L": 117,
+      "M": 50,
+      "H": 11
     },
     "hardest_missed_cases": [
       {
@@ -85,7 +122,7 @@
         "rotational_speed_rpm": 1710,
         "torque_nm": 27.3,
         "tool_wear_min": 163,
-        "y_proba": 0.1131
+        "y_proba": 0.0938
       },
       {
         "udi": 7885,
@@ -95,7 +132,7 @@
         "rotational_speed_rpm": 1465,
         "torque_nm": 59.1,
         "tool_wear_min": 91,
-        "y_proba": 0.2702
+        "y_proba": 0.2505
       },
       {
         "udi": 7088,
@@ -105,7 +142,7 @@
         "rotational_speed_rpm": 1648,
         "torque_nm": 30.5,
         "tool_wear_min": 217,
-        "y_proba": 0.2732
+        "y_proba": 0.2945
       },
       {
         "udi": 1997,
@@ -115,7 +152,7 @@
         "rotational_speed_rpm": 1416,
         "torque_nm": 38.2,
         "tool_wear_min": 198,
-        "y_proba": 0.3824
+        "y_proba": 0.3475
       },
       {
         "udi": 3696,
@@ -125,7 +162,7 @@
         "rotational_speed_rpm": 1530,
         "torque_nm": 37.3,
         "tool_wear_min": 207,
-        "y_proba": 0.4284
+        "y_proba": 0.4074
       }
     ]
   },
@@ -133,9 +170,9 @@
     "model_path": "ml/models/model_v1.pt",
     "transformer_path": "ml/models/transformer_v1.joblib",
     "plots": {
-      "roc_curve": "ml/data/roc_curve.png",
-      "pr_curve": "ml/data/pr_curve.png",
-      "confusion_matrix": "ml/data/confusion_matrix.png"
+      "roc_curve": "ml/models/eval_plots/roc_curve.png",
+      "pr_curve": "ml/models/eval_plots/pr_curve.png",
+      "confusion_matrix": "ml/models/eval_plots/confusion_matrix.png"
     }
   }
 }
