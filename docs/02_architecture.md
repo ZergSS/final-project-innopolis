@@ -182,7 +182,7 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 | Препроцессинг | [`ml/features.py`](../ml/features.py) | `FeatureTransformer`: ordinal encoding `Type`, `StandardScaler` (fit только на train) |
 | Датасет | [`ml/dataset.py`](../ml/dataset.py) | PyTorch `Dataset`/`DataLoader` |
 | Архитектура | [`ml/model.py`](../ml/model.py) | MLP `BinaryClassifier`, возвращает логиты |
-| Обучение | [`ml/train.py`](../ml/train.py) | Stratified split, `pos_weight`, early stopping, подбор порога, сохранение артефактов |
+| Обучение | [`ml/train.py`](../ml/train.py) | Повторная 5-fold Stratified CV, подбор порога на validation, фиксированный holdout seed 42, сохранение артефактов |
 | Оценка | [`ml/evaluate.py`](../ml/evaluate.py) | ROC-AUC, PR-AUC, F1, кривые ROC/PR, анализ ошибок |
 | Реестр моделей | `ml/models/` | `model_v1.pt`, `transformer_v1.joblib`, `metadata_v1.json` |
 | Инференс | [`ml/inference.py`](../ml/inference.py) | `InferenceService`: загрузка артефактов, `predict`, `predict_proba` |
@@ -254,12 +254,13 @@ ai4i2020.csv
   → ETL: raw.ai4i_raw → cleaned.ai4i_clean → features (PostgreSQL)
   → data/processed/clean.csv
   → ml.train читает очищенный CSV
-  → Stratified split: train / val / test
+  → 5-fold Stratified CV (повторяется для seed из --seed/--splits)
+  → В каждом фолде: внутреннее train / val, внешний test только для оценки
   → FeatureTransformer.fit(train)          # анти-leakage
-  → PyTorch MLP + BCEWithLogitsLoss(pos_weight)
-  → Early stopping по val_loss
-  → Подбор порога по бизнес-критерию (Recall ≥ 0.85, FPR < 0.15)
-  → Оценка: ROC-AUC, PR-AUC, F1, Recall, FPR, анализ ошибок
+  → PyTorch MLP + BCEWithLogitsLoss(pos_weight), early stopping по val_loss
+  → Подбор порога по бизнес-критерию только на val
+  → Агрегаты PR-AUC / Recall / FPR и критерий допуска по 5+ фолдам
+  → Финальная публикационная оценка на фиксированном holdout 64/16/20 (seed 42)
   → Сохранение: model_v1.pt, transformer_v1.joblib, metadata_v1.json
 ```
 

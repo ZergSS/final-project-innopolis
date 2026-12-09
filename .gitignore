@@ -12,6 +12,9 @@ htmlcov
 !.env.example
 data
 ml/data
+!ml/data/
+ml/data/*
+!ml/data/dataset_manifest.json
 ml/models/eval_plots
 *.joblib.tmp
 *.pt.tmp

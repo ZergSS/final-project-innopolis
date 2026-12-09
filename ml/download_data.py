@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import logging
 import sys
 import urllib.error
@@ -17,6 +19,8 @@ import urllib.request
 from pathlib import Path
 
 import pandas as pd
+
+from ml.config import DATASET_MANIFEST_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +30,6 @@ HF_MIRROR_URL: str = (
     "https://huggingface.co/datasets/TinchoARS/AI4I-2020-Predictive-Maintenance"
     "/resolve/main/ai4i2020.csv"
 )
-EXPECTED_ROWS: int = 10_000
 EXPECTED_COLUMNS: tuple[str, ...] = (
     "UDI",
     "Product ID",
@@ -44,6 +47,17 @@ EXPECTED_COLUMNS: tuple[str, ...] = (
     "RNF",
 )
 EXPECTED_FAILURE_RATE: float = 0.0339
+_DATASET_MANIFEST = json.loads(DATASET_MANIFEST_PATH.read_text(encoding="utf-8"))
+EXPECTED_ROWS: int = int(_DATASET_MANIFEST["rows"])
+EXPECTED_SHA256: str = str(_DATASET_MANIFEST["canonical_sha256"])
+
+
+def canonical_sha256(frame: pd.DataFrame) -> str:
+    """Хеширует таблицу по фиксированному порядку колонок, независимо от CSV-байтов."""
+    normalized = frame.copy()
+    normalized.columns = [str(column).strip() for column in normalized.columns]
+    payload = normalized.reindex(columns=EXPECTED_COLUMNS).to_csv(index=False).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def fetch_from_uci(dest: Path) -> pd.DataFrame:
@@ -72,7 +86,7 @@ def fetch_from_mirror(dest: Path, timeout: int = 120) -> pd.DataFrame:
 
 
 def validate_dataset(frame: pd.DataFrame) -> None:
-    """Проверяет, что получен именно AI4I 2020 и данные не повреждены."""
+    """Проверяет структуру, размер, баланс классов и канонический хеш AI4I 2020."""
     columns = [str(column).strip() for column in frame.columns]
     missing = [column for column in EXPECTED_COLUMNS if column not in columns]
     if missing:
@@ -84,14 +98,24 @@ def validate_dataset(frame: pd.DataFrame) -> None:
         raise ValueError(
             f"Доля отказов {failure_rate:.4f} не совпадает с ожидаемой {EXPECTED_FAILURE_RATE}"
         )
+    actual_sha256 = canonical_sha256(frame)
+    if actual_sha256 != EXPECTED_SHA256:
+        raise ValueError(
+            "Канонический SHA-256 датасета не совпадает с manifest: "
+            f"ожидался {EXPECTED_SHA256}, получен {actual_sha256}"
+        )
     logger.info(
-        "Датасет проверен: %s строк, %.2f%% отказов", len(frame), failure_rate * 100
+        "Датасет проверен: %s строк, %.2f%% отказов, sha256=%s",
+        len(frame),
+        failure_rate * 100,
+        actual_sha256,
     )
 
 
 def download(dest: Path = DEFAULT_DEST, force: bool = False) -> Path:
     """Возвращает путь к датасету, скачивая его при необходимости."""
     if dest.exists() and not force:
+        validate_dataset(pd.read_csv(dest, encoding="utf-8-sig"))
         logger.info("Датасет уже на месте: %s", dest)
         return dest
 

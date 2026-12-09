@@ -145,12 +145,17 @@ def metric_confidence_intervals(
     y_proba: np.ndarray,
     confidence: float = 0.95,
     n_bootstrap: int = 1000,
+    bootstrap_seed: int = 42,
 ) -> dict[str, Any]:
     """Собирает интервалы для всех метрик, на которые опираются требования BR-1/BR-2."""
     positives = metrics.tp + metrics.fn
     negatives = metrics.tn + metrics.fp
     auc_intervals = bootstrap_auc_intervals(
-        y_true, y_proba, n_bootstrap=n_bootstrap, confidence=confidence
+        y_true,
+        y_proba,
+        n_bootstrap=n_bootstrap,
+        confidence=confidence,
+        seed=bootstrap_seed,
     )
     return {
         "confidence_level": confidence,
@@ -285,14 +290,22 @@ def evaluate_binary_classifier(
     y_proba: np.ndarray,
     threshold: float = 0.70,
     test_meta: pd.DataFrame | None = None,
-    output_dir: Path = Path("ml/data"),
+    output_dir: Path | None = Path("ml/data"),
+    bootstrap_seed: int = 42,
 ) -> dict[str, Any]:
     metrics = compute_classification_metrics(y_true, y_proba, threshold=threshold)
-    plots = save_evaluation_plots(y_true, y_proba, threshold=threshold, output_dir=output_dir)
+    plots = (
+        save_evaluation_plots(y_true, y_proba, threshold=threshold, output_dir=output_dir)
+        if output_dir is not None
+        else {}
+    )
     result: dict[str, Any] = {
         "metrics": metrics.to_dict(),
         "confidence_intervals": metric_confidence_intervals(
-            metrics, y_true=np.asarray(y_true), y_proba=np.asarray(y_proba)
+            metrics,
+            y_true=np.asarray(y_true),
+            y_proba=np.asarray(y_proba),
+            bootstrap_seed=bootstrap_seed,
         ),
         "plots": plots,
     }

@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import logging
 import random
@@ -18,7 +20,7 @@ import numpy as np
 import pandas as pd
 import torch
 from sklearn.metrics import confusion_matrix
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.preprocessing import StandardScaler
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -34,8 +36,10 @@ logger = logging.getLogger("ml.train")
 # Импорт проектных модулей с сохранением совместимости контрактов репозитория
 try:
     from ml.config import (
+        DATASET_MANIFEST_PATH,
         DATASET_PATH,
         DEFAULT_WARNING_RATIO,
+        HOLDOUT_SEED,
         METADATA_PATH,
         MODEL_PATH,
         MODEL_VERSION,
@@ -45,10 +49,12 @@ try:
     )
 except ImportError:
     RANDOM_SEED = 42
+    HOLDOUT_SEED = RANDOM_SEED
     MODEL_VERSION = "v1"
     DEFAULT_WARNING_RATIO = 0.5
     CLEAN_DATASET_PATH = Path("data/processed/clean.csv")
     DATASET_PATH = CLEAN_DATASET_PATH
+    DATASET_MANIFEST_PATH = Path("ml/data/dataset_manifest.json")
     MODELS_DIR = Path("ml/models")
     MODEL_PATH = MODELS_DIR / "model_v1.pt"
     TRANSFORMER_PATH = MODELS_DIR / "transformer_v1.joblib"
@@ -90,6 +96,10 @@ FEATURE_COLUMNS: list[str] = [
     "torque_nm",
     "tool_wear_min",
 ]
+CV_FOLDS = 5
+MIN_CV_RECALL_CI = 0.85
+MAX_CV_FPR = 0.10
+MIN_QUALIFIED_CV_SPLITS = 5
 
 
 def load_training_dataset(dataset_path: Path = DATASET_PATH) -> pd.DataFrame:
@@ -233,52 +243,29 @@ def measure_single_inference_ms(model: nn.Module, sample_x: np.ndarray, device: 
     return round(float(elapsed_ms), 4)
 
 
-def train_pipeline(
-    dataset_path: Path = DATASET_PATH,
-    model_path: Path = MODEL_PATH,
-    transformer_path: Path = TRANSFORMER_PATH,
-    metadata_path: Path = METADATA_PATH,
-    plots_dir: Path = MODELS_DIR / "eval_plots",
-    epochs: int = 80,
-    batch_size: int = 128,
-    lr: float = 1e-3,
-    weight_decay: float = 1e-4,
-    patience: int = 12,
-    fixed_business_threshold: float | None = None,
-    threshold_max_fpr: float = 0.10,
-    seed: int = RANDOM_SEED,
-) -> dict[str, Any]:
-    """Полный цикл обучения, калибровки бизнес-порога, оценки и сохранения артефактов."""
+def fit_model_with_validation(
+    df_train: pd.DataFrame,
+    df_val: pd.DataFrame,
+    device: torch.device,
+    seed: int,
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    weight_decay: float,
+    patience: int,
+) -> tuple[nn.Module, Any, np.ndarray, float, int]:
+    """Обучает модель на train, выбирает лучший epoch только по val."""
     seed_everything(seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    y_train = df_train["machine_failure"].to_numpy(dtype=np.int64)
+    y_val = df_val["machine_failure"].to_numpy(dtype=np.int64)
 
-    df = load_training_dataset(dataset_path)
-    dataset_rows = len(df)
-    y = df["machine_failure"].to_numpy(dtype=np.int64)
-
-    # Стратифицированное разбиение: 64% train / 16% val / 20% test
-    idx_all = np.arange(len(df))
-    idx_train_val, idx_test = train_test_split(
-        idx_all, test_size=0.20, random_state=seed, stratify=y
+    transformer = (
+        FeatureTransformer()
+        if FeatureTransformer is not None
+        else DefaultFeatureTransformer()
     )
-    idx_train, idx_val = train_test_split(
-        idx_train_val, test_size=0.20, random_state=seed, stratify=y[idx_train_val]
-    )
-
-    df_train = df.iloc[idx_train].reset_index(drop=True)
-    df_val = df.iloc[idx_val].reset_index(drop=True)
-    df_test = df.iloc[idx_test].reset_index(drop=True)
-
-    y_train = y[idx_train]
-    y_val = y[idx_val]
-    y_test = y[idx_test]
-
-    # Анти-leakage: препроцессор обучается ИСКЛЮЧИТЕЛЬНО на df_train
-    transformer = FeatureTransformer() if FeatureTransformer is not None else DefaultFeatureTransformer()
     X_train = np.asarray(transformer.fit_transform(df_train), dtype=np.float32)
     X_val = np.asarray(transformer.transform(df_val), dtype=np.float32)
-    X_test = np.asarray(transformer.transform(df_test), dtype=np.float32)
-
     train_loader = DataLoader(
         TensorDataset(torch.tensor(X_train), torch.tensor(y_train, dtype=torch.float32)),
         batch_size=batch_size,
@@ -292,7 +279,6 @@ def train_pipeline(
         else DefaultBinaryClassifier(input_dim=input_dim)
     ).to(device)
 
-    # Компенсация дисбаланса классов (3.39% отказов) через pos_weight = N_neg / N_pos
     n_pos = int(np.sum(y_train == 1))
     n_neg = int(np.sum(y_train == 0))
     pos_weight_value = float(n_neg / max(n_pos, 1))
@@ -319,7 +305,6 @@ def train_pipeline(
             loss.backward()
             optimizer.step()
 
-        # Валидация
         model.eval()
         with torch.no_grad():
             val_x_t = torch.tensor(X_val, dtype=torch.float32, device=device)
@@ -331,22 +316,84 @@ def train_pipeline(
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss
-            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            best_state = {
+                key: value.detach().cpu().clone()
+                for key, value in model.state_dict().items()
+            }
             epochs_no_improve = 0
         else:
             epochs_no_improve += 1
             if epochs_no_improve >= patience:
-                logger.info("Early stopping на эпохе %d (best val_loss=%.4f)", epoch, best_val_loss)
+                logger.info(
+                    "Early stopping на эпохе %d (best val_loss=%.4f)",
+                    epoch,
+                    best_val_loss,
+                )
                 break
 
     if best_state is not None:
         model.load_state_dict(best_state)
 
+    val_proba = predict_probabilities(model, X_val, device)
+    return model, transformer, val_proba, pos_weight_value, input_dim
+
+
+def train_pipeline(
+    dataset_path: Path = DATASET_PATH,
+    model_path: Path = MODEL_PATH,
+    transformer_path: Path = TRANSFORMER_PATH,
+    metadata_path: Path = METADATA_PATH,
+    plots_dir: Path = MODELS_DIR / "eval_plots",
+    epochs: int = 80,
+    batch_size: int = 128,
+    lr: float = 1e-3,
+    weight_decay: float = 1e-4,
+    patience: int = 12,
+    fixed_business_threshold: float | None = None,
+    threshold_max_fpr: float = 0.10,
+    seed: int = HOLDOUT_SEED,
+) -> dict[str, Any]:
+    """Полный цикл обучения, калибровки бизнес-порога, оценки и сохранения артефактов."""
+    seed_everything(seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    df = load_training_dataset(dataset_path)
+    dataset_rows = len(df)
+    y = df["machine_failure"].to_numpy(dtype=np.int64)
+
+    # Стратифицированное разбиение: 64% train / 16% val / 20% test
+    idx_all = np.arange(len(df))
+    idx_train_val, idx_test = train_test_split(
+        idx_all, test_size=0.20, random_state=seed, stratify=y
+    )
+    idx_train, idx_val = train_test_split(
+        idx_train_val, test_size=0.20, random_state=seed, stratify=y[idx_train_val]
+    )
+
+    df_train = df.iloc[idx_train].reset_index(drop=True)
+    df_val = df.iloc[idx_val].reset_index(drop=True)
+    df_test = df.iloc[idx_test].reset_index(drop=True)
+
+    y_val = y[idx_val]
+    y_test = y[idx_test]
+
+    model, transformer, val_proba, pos_weight_value, input_dim = fit_model_with_validation(
+        df_train=df_train,
+        df_val=df_val,
+        device=device,
+        seed=seed,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        weight_decay=weight_decay,
+        patience=patience,
+    )
+    X_test = np.asarray(transformer.transform(df_test), dtype=np.float32)
+
     # Выбор порога по бизнес-критерию на валидационной выборке (или фиксация значения).
     # Ограничение FPR на валидации берётся с запасом к лимиту BR-2 (0.15): выбор
     # порога ровно на границе при нескольких десятках положительных примеров
     # не переносится на тест.
-    val_proba = predict_probabilities(model, X_val, device)
     searched_threshold, val_threshold_metrics = select_business_threshold(
         y_val, val_proba, min_recall=0.85, max_fpr=threshold_max_fpr, target_threshold=0.70
     )
@@ -371,6 +418,7 @@ def train_pipeline(
         threshold=final_threshold,
         test_meta=df_test,
         output_dir=plots_dir,
+        bootstrap_seed=seed,
     )
     latency_ms = measure_single_inference_ms(model, X_test, device)
 
@@ -378,6 +426,16 @@ def train_pipeline(
     model_path.parent.mkdir(parents=True, exist_ok=True)
     transformer_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
+
+    dataset_manifest_fields: dict[str, Any] = {}
+    if dataset_path.resolve() == DATASET_PATH.resolve():
+        dataset_manifest = json.loads(
+            DATASET_MANIFEST_PATH.read_text(encoding="utf-8")
+        )
+        dataset_manifest_fields = {
+            "dataset_manifest_sha256": dataset_manifest["canonical_sha256"],
+            "source_dataset_rows": dataset_manifest["rows"],
+        }
 
     torch.save(model.state_dict(), model_path)
     joblib.dump(transformer, transformer_path)
@@ -389,6 +447,7 @@ def train_pipeline(
         "features": FEATURE_COLUMNS,
         "dataset_path": str(dataset_path),
         "dataset_rows": dataset_rows,
+        **dataset_manifest_fields,
         "trained_at": datetime.now(UTC).isoformat(),
         "random_seed": seed,
         "pos_weight": round(pos_weight_value, 4),
@@ -399,15 +458,16 @@ def train_pipeline(
         "val_threshold_metrics": val_threshold_metrics,
         "test_metrics": eval_report["metrics"],
         "test_confidence_intervals": eval_report["confidence_intervals"],
-        "br1_recall_established": bool(
-            eval_report["confidence_intervals"]["recall"]["lower"] >= 0.85
-        ),
+        "br1_recall_established": None,
         "inference_latency_ms": latency_ms,
-        "meets_all_business_requirements": bool(
-            eval_report["metrics"]["meets_br1_recall"]
-            and eval_report["metrics"]["meets_br2_fpr"]
-            and latency_ms < 50.0
-        ),
+        "checkpoint_shippable": False,
+        "meets_all_business_requirements": False,
+        "ship_criteria": {
+            "status": "pending_cross_validation",
+            "required_splits": MIN_QUALIFIED_CV_SPLITS,
+            "recall_ci_lower_min": MIN_CV_RECALL_CI,
+            "fpr_max": MAX_CV_FPR,
+        },
         "error_analysis": eval_report["error_analysis"],
         "artifacts": {
             "model_path": str(model_path),
@@ -428,5 +488,289 @@ def train_pipeline(
     return metadata
 
 
+def _dataset_fingerprint(df: pd.DataFrame, dataset_path: Path) -> str:
+    source_manifest_hash = None
+    if dataset_path.resolve() == DATASET_PATH.resolve():
+        manifest = json.loads(DATASET_MANIFEST_PATH.read_text(encoding="utf-8"))
+        source_manifest_hash = manifest["canonical_sha256"]
+    processed_hash = hashlib.sha256(df.to_csv(index=False).encode("utf-8")).hexdigest()
+    payload = json.dumps(
+        {
+            "source_manifest_sha256": source_manifest_hash,
+            "processed_sha256": processed_hash,
+        },
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def stratified_cv_splits(
+    labels: np.ndarray, seed: int
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    splitter = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=seed)
+    return list(splitter.split(np.zeros(len(labels)), labels))
+
+
+def fold_meets_ship_criteria(recall_ci_lower: float, fpr: float) -> bool:
+    return recall_ci_lower >= MIN_CV_RECALL_CI and fpr <= MAX_CV_FPR
+
+
+def _run_cross_validation_seed(
+    df: pd.DataFrame,
+    dataset_fingerprint: str,
+    seed: int,
+    metrics_dir: Path,
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    weight_decay: float,
+    patience: int,
+    threshold_max_fpr: float,
+) -> dict[str, Any]:
+    labels = df["machine_failure"].to_numpy(dtype=np.int64)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    fold_results: list[dict[str, Any]] = []
+
+    for fold_index, (train_val_idx, test_idx) in enumerate(
+        stratified_cv_splits(labels, seed)
+    ):
+        fold_seed = seed * CV_FOLDS + fold_index
+        train_idx, val_idx = train_test_split(
+            train_val_idx,
+            test_size=0.20,
+            random_state=fold_seed,
+            stratify=labels[train_val_idx],
+        )
+        df_train = df.iloc[train_idx].reset_index(drop=True)
+        df_val = df.iloc[val_idx].reset_index(drop=True)
+        df_test = df.iloc[test_idx].reset_index(drop=True)
+        y_val = labels[val_idx]
+        y_test = labels[test_idx]
+
+        model, transformer, val_proba, _, _ = fit_model_with_validation(
+            df_train=df_train,
+            df_val=df_val,
+            device=device,
+            seed=fold_seed,
+            epochs=epochs,
+            batch_size=batch_size,
+            lr=lr,
+            weight_decay=weight_decay,
+            patience=patience,
+        )
+        searched_threshold, val_threshold_metrics = select_business_threshold(
+            y_val,
+            val_proba,
+            min_recall=0.85,
+            max_fpr=threshold_max_fpr,
+            target_threshold=0.70,
+        )
+        X_test = np.asarray(transformer.transform(df_test), dtype=np.float32)
+        test_proba = predict_probabilities(model, X_test, device)
+        evaluation = evaluate_binary_classifier(
+            y_true=y_test,
+            y_proba=test_proba,
+            threshold=searched_threshold,
+            test_meta=df_test,
+            output_dir=None,
+            bootstrap_seed=fold_seed,
+        )
+        recall_ci_lower = float(evaluation["confidence_intervals"]["recall"]["lower"])
+        fpr = evaluation["metrics"]["fp"] / (
+            evaluation["metrics"]["fp"] + evaluation["metrics"]["tn"]
+        )
+        fold_results.append(
+            {
+                "fold": fold_index + 1,
+                "fold_seed": fold_seed,
+                "train_rows": len(df_train),
+                "validation_rows": len(df_val),
+                "test_rows": len(df_test),
+                "threshold": searched_threshold,
+                "val_threshold_metrics": val_threshold_metrics,
+                "metrics": evaluation["metrics"],
+                "confidence_intervals": evaluation["confidence_intervals"],
+                "ship_qualified": fold_meets_ship_criteria(recall_ci_lower, fpr),
+            }
+        )
+        logger.info(
+            "CV seed=%d fold=%d | PR-AUC=%.4f recall=%.4f FPR=%.4f",
+            seed,
+            fold_index + 1,
+            evaluation["metrics"]["pr_auc"],
+            evaluation["metrics"]["recall"],
+            fpr,
+        )
+
+    metric_summaries: dict[str, dict[str, float]] = {}
+    for metric_name in ("pr_auc", "recall", "fpr"):
+        values = np.asarray(
+            [fold["metrics"][metric_name] for fold in fold_results],
+            dtype=np.float64,
+        )
+        metric_summaries[metric_name] = {
+            "mean": round(float(np.mean(values)), 4),
+            "std": round(float(np.std(values)), 4),
+        }
+    metric_summaries["recall"]["min"] = min(
+        fold["metrics"]["recall"] for fold in fold_results
+    )
+
+    result: dict[str, Any] = {
+        "seed": seed,
+        "n_splits": CV_FOLDS,
+        "dataset_fingerprint": dataset_fingerprint,
+        "dataset_rows": len(df),
+        "training_config": {
+            "epochs": epochs,
+            "batch_size": batch_size,
+            "lr": lr,
+            "weight_decay": weight_decay,
+            "patience": patience,
+            "threshold_max_fpr": threshold_max_fpr,
+        },
+        "folds": fold_results,
+        "summary": metric_summaries,
+        "ship_qualified_splits": sum(fold["ship_qualified"] for fold in fold_results),
+    }
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    metrics_path = metrics_dir / f"metrics_seed{seed}.json"
+    metrics_path.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return result
+
+
+def _aggregate_cv_results(
+    results: list[dict[str, Any]], dataset_fingerprint: str
+) -> dict[str, Any]:
+    if not results:
+        raise ValueError("Для агрегации не найдено ни одного результата 5-fold CV.")
+
+    metrics: dict[str, dict[str, float]] = {}
+    for metric_name in ("pr_auc", "recall", "fpr"):
+        means = np.asarray(
+            [result["summary"][metric_name]["mean"] for result in results],
+            dtype=np.float64,
+        )
+        metrics[metric_name] = {
+            "mean": round(float(np.mean(means)), 4),
+            "std": round(float(np.std(means)), 4),
+        }
+    metrics["recall"]["min"] = min(
+        result["summary"]["recall"]["min"] for result in results
+    )
+
+    all_folds = [fold for result in results for fold in result["folds"]]
+    qualified_splits = sum(fold["ship_qualified"] for fold in all_folds)
+    return {
+        "dataset_fingerprint": dataset_fingerprint,
+        "seed_results": sorted(result["seed"] for result in results),
+        "repetitions": len(results),
+        "folds_per_repetition": CV_FOLDS,
+        "training_config": results[0]["training_config"],
+        "metrics": metrics,
+        "ship_qualified_splits": qualified_splits,
+        "ship_criteria": {
+            "required_qualified_splits": MIN_QUALIFIED_CV_SPLITS,
+            "recall_ci_lower_min": MIN_CV_RECALL_CI,
+            "fpr_max": MAX_CV_FPR,
+            "passed": qualified_splits >= MIN_QUALIFIED_CV_SPLITS,
+        },
+    }
+
+
+def run_training_suite(
+    seed: int = 0,
+    splits: int = 5,
+    dataset_path: Path = DATASET_PATH,
+    metrics_dir: Path = MODELS_DIR,
+    epochs: int = 80,
+    batch_size: int = 128,
+    lr: float = 1e-3,
+    weight_decay: float = 1e-4,
+    patience: int = 12,
+    threshold_max_fpr: float = 0.10,
+) -> dict[str, Any]:
+    """Запускает повторный 5-fold CV и публикует модель с фиксированным holdout."""
+    if seed < 0:
+        raise ValueError("seed должен быть неотрицательным.")
+    if splits < 1:
+        raise ValueError("splits должен быть не меньше 1.")
+
+    df = load_training_dataset(dataset_path)
+    fingerprint = _dataset_fingerprint(df, dataset_path)
+    training_config = {
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "lr": lr,
+        "weight_decay": weight_decay,
+        "patience": patience,
+        "threshold_max_fpr": threshold_max_fpr,
+    }
+    for current_seed in range(seed, seed + splits):
+        _run_cross_validation_seed(
+            df=df,
+            dataset_fingerprint=fingerprint,
+            seed=current_seed,
+            metrics_dir=metrics_dir,
+            epochs=epochs,
+            batch_size=batch_size,
+            lr=lr,
+            weight_decay=weight_decay,
+            patience=patience,
+            threshold_max_fpr=threshold_max_fpr,
+        )
+
+    matching_results: list[dict[str, Any]] = []
+    for metrics_path in sorted(metrics_dir.glob("metrics_seed*.json")):
+        result = json.loads(metrics_path.read_text(encoding="utf-8"))
+        if (
+            result.get("n_splits") == CV_FOLDS
+            and result.get("dataset_fingerprint") == fingerprint
+            and result.get("training_config") == training_config
+        ):
+            matching_results.append(result)
+    cv_summary = _aggregate_cv_results(matching_results, fingerprint)
+
+    holdout_metadata = train_pipeline(
+        dataset_path=dataset_path,
+        seed=HOLDOUT_SEED,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        weight_decay=weight_decay,
+        patience=patience,
+        threshold_max_fpr=threshold_max_fpr,
+    )
+    checkpoint_shippable = cv_summary["ship_criteria"]["passed"]
+    holdout_metadata["cross_validation"] = cv_summary
+    holdout_metadata["br1_recall_established"] = checkpoint_shippable
+    holdout_metadata["checkpoint_shippable"] = checkpoint_shippable
+    holdout_metadata["ship_criteria"] = cv_summary["ship_criteria"]
+    holdout_metadata["meets_all_business_requirements"] = bool(
+        checkpoint_shippable and holdout_metadata["inference_latency_ms"] < 50.0
+    )
+    METADATA_PATH.write_text(
+        json.dumps(holdout_metadata, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return holdout_metadata
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Обучение модели и оценка воспроизводимости.")
+    parser.add_argument("--seed", type=int, default=0, help="Начальный seed CV-прогонов.")
+    parser.add_argument(
+        "--splits",
+        type=int,
+        default=5,
+        help="Количество независимых 5-fold CV-прогонов, начиная с --seed.",
+    )
+    args = parser.parse_args(argv)
+    run_training_suite(seed=args.seed, splits=args.splits)
+
+
 if __name__ == "__main__":
-    train_pipeline()
+    main()

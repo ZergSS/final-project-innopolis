@@ -19,10 +19,111 @@ from feature_store.online import (
 )
 from feature_store.scraper import fetch_and_enrich_specs, parse_specs_from_html
 from ml.baseline import load_prepared_split, run_baselines
-from ml.evaluate import analyze_prediction_errors, evaluate_binary_classifier
+from ml.download_data import canonical_sha256, validate_dataset
+from ml.evaluate import (
+    analyze_prediction_errors,
+    compute_classification_metrics,
+    evaluate_binary_classifier,
+    metric_confidence_intervals,
+)
 from ml.experiments import compare_algorithms_cv, verify_hypotheses
 from ml.inference import InferenceService
-from ml.train import load_training_dataset, select_business_threshold
+from ml.train import (
+    _aggregate_cv_results,
+    fold_meets_ship_criteria,
+    load_training_dataset,
+    select_business_threshold,
+    stratified_cv_splits,
+)
+
+
+def test_five_fold_cv_tests_each_positive_exactly_once() -> None:
+    labels = np.array([0] * 95 + [1] * 5)
+
+    splits = stratified_cv_splits(labels, seed=3)
+    test_appearances = np.zeros(len(labels), dtype=np.int64)
+    for _, test_indices in splits:
+        test_appearances[test_indices] += 1
+
+    assert len(splits) == 5
+    assert np.all(test_appearances == 1)
+    assert sum(labels[test_indices].sum() for _, test_indices in splits) == 5
+
+
+def test_cv_ship_criteria_use_recall_ci_and_fpr_together() -> None:
+    assert fold_meets_ship_criteria(recall_ci_lower=0.85, fpr=0.10)
+    assert not fold_meets_ship_criteria(recall_ci_lower=0.8499, fpr=0.10)
+    assert not fold_meets_ship_criteria(recall_ci_lower=0.90, fpr=0.1001)
+
+
+def test_cv_checkpoint_requires_five_qualifying_folds() -> None:
+    result: dict[str, Any] = {
+        "seed": 0,
+        "training_config": {},
+        "summary": {
+            "pr_auc": {"mean": 0.6},
+            "recall": {"mean": 0.9, "min": 0.8},
+            "fpr": {"mean": 0.08},
+        },
+        "folds": [{"ship_qualified": index < 4} for index in range(5)],
+    }
+
+    assert not _aggregate_cv_results([result], "snapshot")["ship_criteria"]["passed"]
+
+    result["folds"][4]["ship_qualified"] = True
+    assert _aggregate_cv_results([result], "snapshot")["ship_criteria"]["passed"]
+
+
+def test_metric_confidence_intervals_use_requested_bootstrap_seed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    y_true = np.array([0, 0, 1, 1])
+    y_proba = np.array([0.1, 0.3, 0.7, 0.9])
+    metrics = compute_classification_metrics(y_true, y_proba, threshold=0.5)
+    observed_seeds: list[int] = []
+
+    def fake_bootstrap(
+        y_true: np.ndarray,
+        y_proba: np.ndarray,
+        n_bootstrap: int = 1000,
+        confidence: float = 0.95,
+        seed: int = 42,
+    ) -> dict[str, dict[str, float]]:
+        observed_seeds.append(seed)
+        return {}
+
+    monkeypatch.setattr("ml.evaluate.bootstrap_auc_intervals", fake_bootstrap)
+    metric_confidence_intervals(
+        metrics,
+        y_true=y_true,
+        y_proba=y_proba,
+        bootstrap_seed=13,
+    )
+
+    assert observed_seeds == [13]
+
+
+def test_dataset_validation_rejects_modified_snapshot(
+    synthetic_ai4i_csv: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frame = pd.read_csv(synthetic_ai4i_csv)
+    monkeypatch.setattr("ml.download_data.EXPECTED_ROWS", len(frame))
+    monkeypatch.setattr(
+        "ml.download_data.EXPECTED_FAILURE_RATE",
+        float(frame["Machine failure"].mean()),
+    )
+    monkeypatch.setattr(
+        "ml.download_data.EXPECTED_SHA256",
+        canonical_sha256(frame),
+    )
+
+    validate_dataset(frame)
+
+    modified = frame.copy()
+    modified.loc[0, "Torque [Nm]"] += 0.1
+    with pytest.raises(ValueError, match="SHA-256"):
+        validate_dataset(modified)
 
 
 def test_etl_clean_and_feature_pipeline_no_leakage(synthetic_ai4i_csv: Path) -> None:

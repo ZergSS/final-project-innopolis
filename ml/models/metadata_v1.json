@@ -12,7 +12,9 @@
   ],
   "dataset_path": "data/processed/clean.csv",
   "dataset_rows": 10000,
-  "trained_at": "2026-12-09T11:38:15.833713+00:00",
+  "dataset_manifest_sha256": "1dcd9c32543beb77921a24c18d79525e698c8b055e85b3320486b427e79f5b1f",
+  "source_dataset_rows": 10000,
+  "trained_at": "2026-12-09T11:59:49.608568+00:00",
   "random_seed": 42,
   "pos_weight": 28.4931,
   "threshold": 0.535,
@@ -78,8 +80,15 @@
     "test_negatives": 1932
   },
   "br1_recall_established": false,
-  "inference_latency_ms": 0.162,
-  "meets_all_business_requirements": true,
+  "inference_latency_ms": 0.1609,
+  "checkpoint_shippable": false,
+  "meets_all_business_requirements": false,
+  "ship_criteria": {
+    "required_qualified_splits": 5,
+    "recall_ci_lower_min": 0.85,
+    "fpr_max": 0.1,
+    "passed": false
+  },
   "error_analysis": {
     "threshold": 0.535,
     "false_negatives_count": 7,
@@ -176,6 +185,48 @@
       "roc_curve": "ml/models/eval_plots/roc_curve.png",
       "pr_curve": "ml/models/eval_plots/pr_curve.png",
       "confusion_matrix": "ml/models/eval_plots/confusion_matrix.png"
+    }
+  },
+  "cross_validation": {
+    "dataset_fingerprint": "f47d6868588b5465017d2ddc3e913069ff91036235316133660b722086bfd420",
+    "seed_results": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "repetitions": 5,
+    "folds_per_repetition": 5,
+    "training_config": {
+      "epochs": 80,
+      "batch_size": 128,
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "patience": 12,
+      "threshold_max_fpr": 0.1
+    },
+    "metrics": {
+      "pr_auc": {
+        "mean": 0.6914,
+        "std": 0.027
+      },
+      "recall": {
+        "mean": 0.8962,
+        "std": 0.0087,
+        "min": 0.8235
+      },
+      "fpr": {
+        "mean": 0.0997,
+        "std": 0.0029
+      }
+    },
+    "ship_qualified_splits": 2,
+    "ship_criteria": {
+      "required_qualified_splits": 5,
+      "recall_ci_lower_min": 0.85,
+      "fpr_max": 0.1,
+      "passed": false
     }
   }
 }

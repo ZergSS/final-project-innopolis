@@ -13,9 +13,11 @@ DOCS_DIR: Path = Path("docs")
 
 CLEAN_DATASET_PATH: Path = Path("data/processed/clean.csv")
 DATASET_PATH: Path = CLEAN_DATASET_PATH
+DATASET_MANIFEST_PATH: Path = Path("ml/data/dataset_manifest.json")
 
 MODEL_VERSION: str = "v1"
-RANDOM_SEED: int = 42
+HOLDOUT_SEED: int = 42
+RANDOM_SEED: int = HOLDOUT_SEED
 DEFAULT_WARNING_RATIO: float = 0.5
 
 MODEL_PATH: Path = MODELS_DIR / f"model_{MODEL_VERSION}.pt"
