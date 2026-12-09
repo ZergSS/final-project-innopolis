@@ -4,7 +4,7 @@
 **Документ:** архитектурная диаграмма, описание компонентов, технологический стек, потоки данных  
 **Раздел:** 1.2 «Проектирование архитектуры решения» (5 баллов)
 
-Диаграмма: [`docs/architecture.png`](architecture.png)
+Актуальная архитектурная схема приведена в Mermaid ниже.
 
 ---
 
@@ -20,7 +20,8 @@
 ```
 
 Архитектура построена по принципам:
-- **слабая связанность** — ML-ядро, API, UI и симулятор независимы и общаются через контракты;
+- **слабая связанность** — UI, симулятор и API — отдельные Compose-сервисы; Kafka Producer и Consumer
+  работают внутри API-контейнера, а компоненты общаются через Kafka, HTTP и БД;
 - **stateless-сервинг** — API не хранит состояние, масштабируется горизонтально;
 - **воспроизводимость** — фиксированные seed, версионированные артефакты и метаданные;
 - **отказоустойчивость** — graceful degradation при недоступности БД/Kafka.
@@ -35,7 +36,7 @@
 flowchart TB
     subgraph SRC["1. Источники данных"]
         CSV["AI4I 2020 CSV<br/>10 000 записей<br/>ml/data/ai4i2020.csv"]
-        SIM["Симулятор парка станков<br/>simulator/worker.py<br/>10 станков, шаг 2 мин"]
+        SIM["Симулятор парка станков<br/>simulator/worker.py<br/>10 станков, шаг 2 с"]
         SENS["Реальные датчики<br/>(промышленный контур)"]
     end
 
@@ -54,8 +55,7 @@ flowchart TB
     subgraph PROC["4. Компоненты обработки данных"]
         ETL["ETL-пайплайн<br/>raw → clean → features"]
         KAFKA["Kafka / Redpanda<br/>topic: telemetry.raw<br/>topic: alerts.critical"]
-        PROD["Producer<br/>партиционирование по equipment_id<br/>retries, async send"]
-        CONS["Consumer group<br/>offset после записи в БД"]
+        PROD["Producer симулятора<br/>партиционирование по equipment_id<br/>retries, async send"]
     end
 
     subgraph MLC["5. ML-компоненты: обучение"]
@@ -66,9 +66,10 @@ flowchart TB
         REG["Реестр моделей<br/>ml/models/: model_v1.pt,<br/>transformer_v1.joblib, metadata_v1.json"]
     end
 
-    subgraph SERVE["6. API для сервинга модели"]
+    subgraph SERVE["6. API-сервис (Compose service api)"]
         API["FastAPI (async)<br/>app/main.py<br/>/predict, /telemetry/batch,<br/>/equipment, /model/info, /model/reload"]
         INF["InferenceService<br/>ml/inference.py<br/>run_in_executor (не блокирует loop)"]
+        KBUS["KafkaEventBus<br/>app/kafka_bus.py<br/>Producer alerts + background Consumer"]
         HC["Health/readiness<br/>/healthz, /readyz"]
     end
 
@@ -87,15 +88,17 @@ flowchart TB
     SIM --> PROD
     SENS --> KAFKA
     PROD --> KAFKA
-    KAFKA --> CONS
+    KAFKA -->|telemetry.raw| KBUS
+    KBUS -->|alerts.critical| KAFKA
 
     ETL --> RAW
     RAW --> CLN
     CLN --> FEA
     FEA --> ENR
 
-    CONS --> OPS
-    CONS --> INF
+    KBUS --> INF
+    INF --> KBUS
+    KBUS --> OPS
     OPS --> FEA
     FEA --> REDIS
 
@@ -113,7 +116,7 @@ flowchart TB
     API --> HC
 
     API --> UI
-    API --> ALERT
+    KAFKA --> ALERT
     ALERT --> CRU
     UI --> CRU
 
@@ -159,10 +162,13 @@ flowchart TB
 |---|---|---|
 | Брокер | **Kafka / Redpanda** + `kafka-ui` | Топики `telemetry.raw`, `alerts.critical` |
 | Producer | [`simulator/worker.py`](../simulator/worker.py) | Асинхронная отправка, партиционирование по `equipment_id` |
-| Consumer | [`app/kafka_bus.py`](../app/kafka_bus.py) | Consumer group, инференс, запись в БД, ручной commit offset |
+| Consumer | [`app/kafka_bus.py`](../app/kafka_bus.py) | Consumer group, инференс, запись в БД, ручной commit offset; запускается в фоне из FastAPI lifespan |
 
 **Ключевое требование:** offset коммитится **только после** успешной записи в БД
 (`enable_auto_commit=False` + `await consumer.commit()` после `session.commit()`).
+Producer алертов и Consumer телеметрии входят в `KafkaEventBus` внутри процесса и контейнера
+`api`; отдельного Compose-сервиса для них нет. Поэтому они запускаются и масштабируются
+вместе с FastAPI.
 
 ### 3.4 ML-компоненты (обучение и оценка)
 
@@ -184,6 +190,7 @@ flowchart TB
 | Компонент | Файл | Назначение |
 |---|---|---|
 | Приложение | [`app/main.py`](../app/main.py) | FastAPI, роутеры, CORS, lifespan, логирование |
+| Kafka-фоновая обработка | [`app/kafka_bus.py`](../app/kafka_bus.py) | Producer и Consumer запускаются из FastAPI lifespan в том же `api`-контейнере |
 | Схемы | [`app/schemas.py`](../app/schemas.py) | Pydantic v2, физические диапазоны датчиков, `model_validator` |
 | CRUD | [`app/crud.py`](../app/crud.py) | Идемпотентная запись, выборки с индексами |
 | Модели ORM | [`app/models.py`](../app/models.py) | `Equipment`, `Telemetry`, `PredictionRecord` |
@@ -291,7 +298,7 @@ uv run python -m ml.train (ручное переобучение и сохран
 | ADR-4 | Порог по бизнес-критерию, а не 0.5 | Асимметрия цены ошибок: FN дороже FP | Порог 0.5, оптимизация по F1 |
 | ADR-5 | Инференс в `run_in_executor` | PyTorch синхронный — иначе блокировка event loop FastAPI | Отдельный inference-сервис |
 | ADR-6 | Stateless API + артефакты на диске/volume | Горизонтальное масштабирование, простой hot reload | Встроенная БД, состояние в памяти |
-| ADR-7 | Kafka вместо синхронного HTTP для потока | Буферизация, развязка по времени, масштабирование consumer'ов | Только REST |
+| ADR-7 | Kafka вместо синхронного HTTP для потока | Буферизация и развязка по времени; consumer group распределяет партиции между API-репликами, но Consumer масштабируется вместе с API | Только REST |
 | ADR-8 | Мультислойное хранение (raw/clean/features) | Прослеживаемость, воспроизводимость, повторная обработка | Единая таблица |
 
 ---
@@ -301,7 +308,7 @@ uv run python -m ml.train (ручное переобучение и сохран
 | Аспект | Реализация |
 |---|---|
 | **Производительность** | Асинхронный FastAPI + asyncpg, целевой инференс < 50 мс, индексы `(equipment_id, timestamp)` |
-| **Масштабируемость** | Stateless API, consumer group Kafka, горизонтальное масштабирование |
+| **Масштабируемость** | API можно запускать в нескольких репликах; Kafka распределяет партиции между ними, но Consumer не масштабируется отдельно от API |
 | **Отказоустойчивость** | Graceful degradation при недоступности БД/Kafka, healthchecks в Docker |
 | **Наблюдаемость** | Структурированные логи, `/healthz`, `/readyz`, `/model/info` |
 | **Безопасность** | Валидация входных данных, параметризованные запросы ORM, конфигурация через `.env` |
@@ -320,7 +327,7 @@ uv run python -m ml.train (ручное переобучение и сохран
 | `redpanda` | `redpandadata/redpanda` | 19092 | Kafka-совместимый брокер |
 | `kafka-ui` | `provectuslabs/kafka-ui` | 8085 | Веб-интерфейс брокера |
 | `migrate` | `app/Dockerfile` | — | Одноразовый запуск миграций |
-| `api` | `app/Dockerfile` | 8000 (fallback 8001) | FastAPI-бэкенд |
+| `api` | `app/Dockerfile` | 8000 (fallback 8001) | FastAPI и фоновый Kafka Producer/Consumer в одном контейнере |
 | `ui` | `ui/Dockerfile` | 7860 | Streamlit-интерфейс |
 | `simulator` | `simulator/Dockerfile` | — | Генератор телеметрии |
 
@@ -332,4 +339,3 @@ uv run python -m ml.train (ручное переобучение и сохран
 
 - [`docs/01_requirements.md`](01_requirements.md) — требования и метрики
 - [`docs/03_experiments_plan.md`](03_experiments_plan.md) — гипотезы и A/B-тест
-- [`docs/architecture.png`](architecture.png) — архитектурная диаграмма (изображение)

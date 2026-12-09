@@ -19,7 +19,7 @@ End-to-end ML-платформа для прогнозирования отка�
 
 ```text
 ai4i-predictive-maintenance/
-├── app/                # Асинхронный FastAPI backend, ORM SQLAlchemy 2.0, Kafka Producer/Consumer
+├── app/                # FastAPI backend; Kafka Producer/Consumer работают в фоне в том же API-сервисе
 ├── ml/                 # ML-ядро: download_data, features (анти-leakage), model, train, evaluate, inference
 ├── etl/                # Пайплайны загрузки, очистки и генерации признаков
 ├── sql/                # Многослойное хранилище PostgreSQL (raw -> cleaned -> features -> enriched)
