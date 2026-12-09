@@ -2,7 +2,7 @@
 """ORM-модели SQLAlchemy 2.0 для справочника оборудования, телеметрии и прогнозов."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     DateTime,
@@ -19,7 +19,7 @@ from app.database import Base
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Equipment(Base):

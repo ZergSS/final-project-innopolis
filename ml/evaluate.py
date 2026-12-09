@@ -22,7 +22,7 @@ from sklearn.metrics import (
 )
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 logger = logging.getLogger("ml.evaluate")
 
@@ -273,8 +273,8 @@ def analyze_prediction_errors(
 
     return {
         "threshold": round(float(threshold), 4),
-        "false_negatives_count": int(len(fn_df)),
-        "false_positives_count": int(len(fp_df)),
+        "false_negatives_count": len(fn_df),
+        "false_positives_count": len(fp_df),
         "fn_breakdown_by_failure_mode": fn_by_mode,
         "fp_breakdown_by_machine_type": fp_by_type,
         "hardest_missed_cases": fn_df.sort_values("y_proba").head(5)[hard_fn_cols].to_dict(orient="records"),

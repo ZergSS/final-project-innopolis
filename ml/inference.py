@@ -15,7 +15,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import torch
-import torch.nn as nn
+from torch import nn
 
 from ml.config import DEFAULT_WARNING_RATIO
 from ml.train import DefaultBinaryClassifier

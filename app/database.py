@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncGenerator
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -36,7 +37,7 @@ async_session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
 )
 
 
-async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_db_session() -> AsyncGenerator[AsyncSession]:
     """Dependency-генератор асинхронной сессии для эндпоинтов FastAPI."""
     async with async_session_factory() as session:
         try:
@@ -53,6 +54,6 @@ async def check_db_health() -> bool:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         return True
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         logger.warning("Проверка доступности БД завершилась ошибкой: %s", exc)
         return False

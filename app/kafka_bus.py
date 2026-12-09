@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.errors import KafkaError
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings
@@ -84,7 +86,7 @@ class KafkaEventBus:
                 self.telemetry_topic,
                 self.consumer_group_id,
             )
-        except Exception as exc:
+        except (KafkaError, OSError, TimeoutError) as exc:
             # Graceful degradation: API продолжает работать по REST.
             logger.warning(
                 "Kafka недоступна при старте (%s). Потоковый воркер отключён.",
@@ -216,18 +218,30 @@ class KafkaEventBus:
                         # Offset фиксируется после успешной обработки и commit БД.
                         await self._consumer.commit()
 
-                    except Exception as msg_exc:
+                    except (
+                        KafkaError,
+                        OSError,
+                        RuntimeError,
+                        SQLAlchemyError,
+                        ValidationError,
+                    ):
                         logger.exception(
                             "Ошибка обработки сообщения "
-                            "(partition=%s, offset=%s): %s",
+                            "(partition=%s, offset=%s)",
                             msg.partition,
                             msg.offset,
-                            msg_exc,
                         )
 
             except asyncio.CancelledError:
                 break
-            except Exception as loop_exc:
+            except (
+                KafkaError,
+                OSError,
+                RuntimeError,
+                SQLAlchemyError,
+                TimeoutError,
+                ValueError,
+            ) as loop_exc:
                 logger.warning(
                     "Сбой цикла Kafka consumer (%s), "
                     "переподключение через 2 с...",

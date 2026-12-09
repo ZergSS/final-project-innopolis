@@ -96,7 +96,7 @@ def trained_artifacts(
 
 
 @pytest_asyncio.fixture
-async def async_db_session() -> AsyncGenerator[AsyncSession, None]:
+async def async_db_session() -> AsyncGenerator[AsyncSession]:
     """Создаёт изолированную in-memory SQLite БД для каждого асинхронного теста."""
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", future=True)
     async with engine.begin() as conn:
@@ -113,10 +113,10 @@ async def async_db_session() -> AsyncGenerator[AsyncSession, None]:
 async def api_client(
     async_db_session: AsyncSession,
     trained_artifacts: dict[str, Any],
-) -> AsyncGenerator[AsyncClient, None]:
+) -> AsyncGenerator[AsyncClient]:
     """HTTP-клиент FastAPI с подменой сессии БД и загруженной тестовой ML-моделью."""
 
-    async def _override_session() -> AsyncGenerator[AsyncSession, None]:
+    async def _override_session() -> AsyncGenerator[AsyncSession]:
         yield async_db_session
         await async_db_session.commit()
 

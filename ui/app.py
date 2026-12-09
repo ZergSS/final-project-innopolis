@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -155,7 +155,7 @@ def render_manual_prediction() -> None:
     st.caption(
         f"Решение: {'ОТКАЗ' if result['predicted_failure'] else 'без отказа'} · "
         f"задержка {result['latency_ms']:.2f} мс · "
-        f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+        f"{datetime.now(UTC):%Y-%m-%d %H:%M UTC}"
     )
 
     history = st.session_state.setdefault("history", [])
@@ -173,7 +173,7 @@ def build_risk_chart(
     warning_ratio: float,
 ) -> go.Figure:
     """Создаёт интерактивный график риска за последнюю минуту."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     window_start = now - timedelta(seconds=CHART_WINDOW_SECONDS)
 
     window_df = df[
@@ -337,7 +337,7 @@ def render_equipment_monitoring(model_info: dict[str, Any] | None) -> None:
         st.info("Нет корректных данных для построения графика.")
         return
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     window_start = now - timedelta(seconds=CHART_WINDOW_SECONDS)
 
     window_df = df[

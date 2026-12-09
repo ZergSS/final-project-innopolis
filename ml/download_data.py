@@ -102,7 +102,14 @@ def download(dest: Path = DEFAULT_DEST, force: bool = False) -> Path:
             frame = source(dest)
             validate_dataset(frame)
             return dest
-        except Exception as exc:  # источник недоступен или данные битые
+        except (
+            ImportError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
             errors.append(f"{source.__name__}: {exc}")
             logger.warning("Источник %s не подошёл: %s", source.__name__, exc)
 

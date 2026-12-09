@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import asyncio
-import pytest
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from etl.clean import clean_dataframe, run_clean_pipeline
 from etl.feature_pipeline import build_features_df

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -115,7 +115,7 @@ def test_risk_levels_follow_model_threshold(threshold: float) -> None:
 def test_risk_chart_threshold_lines_follow_model_metadata() -> None:
     history = pd.DataFrame(
         {
-            "created_at": [datetime.now(timezone.utc)],
+            "created_at": [datetime.now(UTC)],
             "failure_probability": [0.688],
             "risk_level": ["CRITICAL"],
         }
@@ -257,7 +257,7 @@ async def test_kafka_bus_process_message_and_alert_publishing(
         async def __aenter__(self) -> AsyncSession:
             return async_db_session
 
-        async def __aexit__(self, *args: Any) -> None:
+        async def __aexit__(self, *args: object) -> None:
             return None
 
     def _mock_inference(_: dict[str, Any]) -> dict[str, Any]:
@@ -278,7 +278,7 @@ async def test_kafka_bus_process_message_and_alert_publishing(
 
     msg = TelemetryCreate(
         equipment_id="CNC-999",
-        timestamp=datetime(2026, 12, 4, 15, 30, tzinfo=timezone.utc),
+        timestamp=datetime(2026, 12, 4, 15, 30, tzinfo=UTC),
         machine_type="H",
         air_temperature_k=301.0,
         process_temperature_k=310.0,

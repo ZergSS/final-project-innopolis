@@ -9,7 +9,7 @@ import json
 import logging
 import random
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,10 +17,10 @@ import joblib
 import numpy as np
 import pandas as pd
 import torch
-import torch.nn as nn
 from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
+from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from ml.evaluate import evaluate_binary_classifier
@@ -39,9 +39,9 @@ try:
         METADATA_PATH,
         MODEL_PATH,
         MODEL_VERSION,
+        MODELS_DIR,
         RANDOM_SEED,
         TRANSFORMER_PATH,
-        MODELS_DIR,
     )
 except ImportError:
     RANDOM_SEED = 42
@@ -389,7 +389,7 @@ def train_pipeline(
         "features": FEATURE_COLUMNS,
         "dataset_path": str(dataset_path),
         "dataset_rows": dataset_rows,
-        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "trained_at": datetime.now(UTC).isoformat(),
         "random_seed": seed,
         "pos_weight": round(pos_weight_value, 4),
         "threshold": final_threshold,

@@ -2,8 +2,9 @@
 """Асинхронные CRUD-операции для оборудования, телеметрии и прогнозов."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Sequence
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -57,7 +58,7 @@ async def ingest_telemetry_with_prediction(
     """
     eq_id = str(telemetry_data.equipment_id).strip()
     m_type = str(telemetry_data.machine_type).strip().upper()
-    ts = telemetry_data.timestamp or datetime.now(timezone.utc)
+    ts = telemetry_data.timestamp or datetime.now(UTC)
 
     model_version = str(prediction_data.get("model_version", "v1"))
 
@@ -186,7 +187,7 @@ async def bulk_ingest_telemetry(
     rows = [
         {
             "equipment_id": str(item.equipment_id).strip(),
-            "timestamp": item.timestamp or datetime.now(timezone.utc),
+            "timestamp": item.timestamp or datetime.now(UTC),
             "machine_type": str(item.machine_type).strip().upper(),
             "air_temperature_k": float(item.air_temperature_k),
             "process_temperature_k": float(item.process_temperature_k),

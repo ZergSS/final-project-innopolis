@@ -1,7 +1,7 @@
 """Pydantic v2 схемы запросов и ответов с валидацией физических диапазонов датчиков."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -78,7 +78,7 @@ class TelemetryCreate(SensorFeaturesInput):
         examples=["CNC-001"],
     )
     timestamp: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=lambda: datetime.now(UTC),
         description="Временная метка снятия показаний (UTC)",
     )
 

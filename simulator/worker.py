@@ -16,7 +16,7 @@ import json
 import logging
 import os
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from aiokafka import AIOKafkaProducer
@@ -38,7 +38,7 @@ def generate_reading(
 
     return {
         "equipment_id": equipment_id,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "machine_type": rng.choices(
             MACHINE_TYPES,
             weights=TYPE_WEIGHTS,
@@ -119,7 +119,7 @@ def main() -> None:
     parser.add_argument(
         "--interval",
         type=float,
-        default=float(os.getenv("SIMULATOR_INTERVAL_SEC", 2.0)),
+        default=float(os.getenv("SIMULATOR_INTERVAL_SEC", "2.0")),
     )
     parser.add_argument(
         "--equipment",

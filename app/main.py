@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import pickle
 import time
-from typing import Any
+from types import TracebackType
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,7 +79,17 @@ class AppLifespan:
                     metadata_path=settings.metadata_path,
                 ),
             )
-        except Exception as exc:
+        except (
+            AttributeError,
+            EOFError,
+            ImportError,
+            KeyError,
+            OSError,
+            pickle.UnpicklingError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
             logger.error("Не удалось загрузить ML-модель при старте: %s", exc)
             state.inference_service = None
 
@@ -101,9 +113,9 @@ class AppLifespan:
 
     async def __aexit__(
         self,
-        exc_type: Any,
-        exc_val: Any,
-        exc_tb: Any,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         if state.kafka_bus is not None:
             await state.kafka_bus.stop()
@@ -174,7 +186,7 @@ async def readyz() -> dict[str, Any]:
     tags=["ML"],
 )
 async def get_model_info(
-    service: InferenceService = Depends(get_inference_service),
+    service: Annotated[InferenceService, Depends(get_inference_service)],
 ) -> ModelInfoResponse:
     """Возвращает версию, порог классификации и метрики активной модели."""
     meta = service.metadata
@@ -222,7 +234,7 @@ async def reload_model() -> ModelInfoResponse:
 )
 async def predict_only(
     payload: SensorFeaturesInput,
-    service: InferenceService = Depends(get_inference_service),
+    service: Annotated[InferenceService, Depends(get_inference_service)],
 ) -> PredictionResponse:
     """Выполняет прогноз по вектору датчиков без записи в БД."""
     loop = asyncio.get_running_loop()
@@ -258,8 +270,8 @@ async def predict_only(
 )
 async def ingest_telemetry(
     payload: TelemetryCreate,
-    session: AsyncSession = Depends(get_db_session),
-    service: InferenceService = Depends(get_inference_service),
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    service: Annotated[InferenceService, Depends(get_inference_service)],
 ) -> PredictionResponse:
     """Принимает замер телеметрии, рассчитывает прогноз и сохраняет оба события в PostgreSQL."""
     loop = asyncio.get_running_loop()
@@ -322,7 +334,7 @@ async def ingest_telemetry(
 )
 async def bulk_ingest(
     payload: BulkIngestRequest,
-    session: AsyncSession = Depends(get_db_session),
+    session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> BulkIngestResponse:
     """Идемпотентная пакетная загрузка телеметрии без создания дублей."""
     inserted = await crud.bulk_ingest_telemetry(
@@ -341,12 +353,12 @@ async def bulk_ingest(
     tags=["Telemetry"],
 )
 async def list_predictions(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
     equipment_id: str | None = Query(
         default=None,
         description="Фильтр по идентификатору станка",
     ),
     limit: int = Query(default=50, ge=1, le=500),
-    session: AsyncSession = Depends(get_db_session),
 ) -> list[PredictionHistoryItem]:
     """Возвращает историю прогнозов модели."""
     records = await crud.get_recent_predictions(
@@ -363,7 +375,7 @@ async def list_predictions(
     tags=["Telemetry"],
 )
 async def fleet_summary(
-    session: AsyncSession = Depends(get_db_session),
+    session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> FleetSummaryResponse:
     """Возвращает агрегированную статистику по парку оборудования."""
     summary = await crud.get_fleet_summary(session=session)
