@@ -22,7 +22,7 @@ ml/models/eval_plots
 .idea
 .codeassistant
 .pyc
-__pycache__.
+__pycache__/
 *.py[cod]
 
 
