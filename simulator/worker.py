@@ -6,7 +6,7 @@
 на реальный поток, а не на случайный шум.
 
 Запуск:
-    python -m simulator.worker --interval 2 --equipment 8
+    python -m simulator.worker --interval 2 --equipment 10
 """
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def main() -> None:
     parser.add_argument(
         "--equipment",
         type=int,
-        default=8,
+        default=10,
         help="сколько станков эмулировать",
     )
     parser.add_argument("--seed", type=int, default=42)
