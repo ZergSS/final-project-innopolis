@@ -1,0 +1,106 @@
+{
+  "cv_comparison": [
+    {
+      "algorithm": "HistGradientBoosting",
+      "cv_roc_auc_mean": 0.9721,
+      "cv_roc_auc_std": 0.0136,
+      "cv_pr_auc_mean": 0.7992,
+      "cv_pr_auc_std": 0.0334
+    },
+    {
+      "algorithm": "RandomForest",
+      "cv_roc_auc_mean": 0.9686,
+      "cv_roc_auc_std": 0.0132,
+      "cv_pr_auc_mean": 0.7531,
+      "cv_pr_auc_std": 0.0469
+    },
+    {
+      "algorithm": "SVM_RBF",
+      "cv_roc_auc_mean": 0.9593,
+      "cv_roc_auc_std": 0.0072,
+      "cv_pr_auc_mean": 0.6597,
+      "cv_pr_auc_std": 0.0163
+    },
+    {
+      "algorithm": "MLP_NeuralNet",
+      "cv_roc_auc_mean": 0.9192,
+      "cv_roc_auc_std": 0.0281,
+      "cv_pr_auc_mean": 0.5315,
+      "cv_pr_auc_std": 0.0539
+    },
+    {
+      "algorithm": "LogisticRegression",
+      "cv_roc_auc_mean": 0.8969,
+      "cv_roc_auc_std": 0.0167,
+      "cv_pr_auc_mean": 0.4433,
+      "cv_pr_auc_std": 0.027
+    }
+  ],
+  "hyperparameter_tuning": {
+    "LogisticRegression": {
+      "best_cv_pr_auc": 0.4712,
+      "best_params": {
+        "clf__class_weight": null,
+        "clf__C": 0.1
+      }
+    },
+    "RandomForest": {
+      "best_cv_pr_auc": 0.7661,
+      "best_params": {
+        "clf__n_estimators": 300,
+        "clf__min_samples_leaf": 1,
+        "clf__max_depth": null,
+        "clf__class_weight": "balanced_subsample"
+      }
+    },
+    "HistGradientBoosting": {
+      "best_cv_pr_auc": 0.8086,
+      "best_params": {
+        "clf__max_depth": 8,
+        "clf__learning_rate": 0.1,
+        "clf__l2_regularization": 0.0
+      }
+    },
+    "MLP_NeuralNet": {
+      "best_cv_pr_auc": 0.7029,
+      "best_params": {
+        "clf__learning_rate_init": 0.003,
+        "clf__hidden_layer_sizes": [
+          128,
+          64
+        ],
+        "clf__alpha": 0.01
+      }
+    }
+  },
+  "hypotheses_verification": {
+    "H1_class_weighting": {
+      "recall_unweighted_at_fpr15": 0.7647,
+      "recall_weighted_at_fpr15": 0.7941,
+      "confirmed": true
+    },
+    "H2_mlp_vs_logreg": {
+      "pr_auc_logreg": 0.3916,
+      "pr_auc_mlp": 0.6314,
+      "delta": 0.2398,
+      "confirmed": true
+    },
+    "H3_business_threshold": {
+      "optimal_threshold": 0.05,
+      "recall_at_threshold": 0.8824,
+      "fpr_at_threshold": 0.0952,
+      "confirmed": true
+    },
+    "H4_ordinal_vs_onehot": {
+      "roc_auc_ordinal": 0.961,
+      "roc_auc_onehot": 0.9318,
+      "confirmed": true
+    },
+    "H5_physics_features": {
+      "pr_auc_base": 0.6314,
+      "pr_auc_with_physics": 0.7719,
+      "delta": 0.1405,
+      "confirmed": true
+    }
+  }
+}

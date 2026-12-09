@@ -10,12 +10,9 @@ htmlcov
 .env
 .env.*
 !.env.example
-data
-ml/data
+data/
 !ml/data/
 ml/data/*
-!ml/data/dataset_manifest.json
-ml/models/eval_plots
 *.joblib.tmp
 *.pt.tmp
 .DS_Store
@@ -24,5 +21,4 @@ ml/models/eval_plots
 .pyc
 __pycache__/
 *.py[cod]
-
-
+!ml/data/*.json

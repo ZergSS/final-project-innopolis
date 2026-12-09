@@ -1,0 +1,34 @@
+[
+  {
+    "model_name": "LogisticRegression (default)",
+    "threshold": 0.5,
+    "roc_auc": 0.9003,
+    "pr_auc": 0.4238,
+    "recall": 0.1029,
+    "fpr": 0.0021,
+    "precision": 0.6364,
+    "f1": 0.1772,
+    "tn": 1928,
+    "fp": 4,
+    "fn": 61,
+    "tp": 7,
+    "meets_br1_recall": false,
+    "meets_br2_fpr": true
+  },
+  {
+    "model_name": "DecisionTree (default)",
+    "threshold": 0.5,
+    "roc_auc": 0.8323,
+    "pr_auc": 0.462,
+    "recall": 0.6765,
+    "fpr": 0.0119,
+    "precision": 0.6667,
+    "f1": 0.6715,
+    "tn": 1909,
+    "fp": 23,
+    "fn": 22,
+    "tp": 46,
+    "meets_br1_recall": false,
+    "meets_br2_fpr": true
+  }
+]
