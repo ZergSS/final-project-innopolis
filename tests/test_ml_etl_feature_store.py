@@ -18,7 +18,12 @@ from feature_store.online import (
     OnlineFeatureStore,
 )
 from feature_store.scraper import fetch_and_enrich_specs, parse_specs_from_html
-from ml.baseline import load_prepared_frame, load_prepared_split, run_baselines
+from ml.baseline import (
+    FEATURE_COLS,
+    load_prepared_frame,
+    load_prepared_split,
+    run_baselines,
+)
 from ml.download_data import canonical_sha256, validate_dataset
 from ml.evaluate import (
     analyze_prediction_errors,
@@ -200,6 +205,18 @@ def test_export_clean_csv_and_production_compatible_baseline_split(
     assert len(loaded) == len(cleaned) == len(pd.read_csv(synthetic_ai4i_csv))
     assert len(X_train) == int(len(cleaned) * 0.64)
     assert len(X_test) == int(len(cleaned) * 0.20)
+    assert X_train.columns.tolist() == FEATURE_COLS
+    assert X_test["temp_delta_k"].tolist() == (
+        test_meta["process_temperature_k"] - test_meta["air_temperature_k"]
+    ).tolist()
+    assert np.allclose(
+        X_test["mechanical_power_w"],
+        test_meta["torque_nm"]
+        * test_meta["rotational_speed_rpm"]
+        * 2.0
+        * np.pi
+        / 60.0,
+    )
 
     from sklearn.model_selection import train_test_split
 

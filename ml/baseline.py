@@ -36,7 +36,7 @@ logging.basicConfig(
 logger = logging.getLogger("ml.baseline")
 
 TYPE_MAP: dict[str, int] = {"L": 0, "M": 1, "H": 2}
-FEATURE_COLS: list[str] = [
+BASE_FEATURE_COLS: list[str] = [
     "type_encoded",
     "air_temperature_k",
     "process_temperature_k",
@@ -44,6 +44,12 @@ FEATURE_COLS: list[str] = [
     "torque_nm",
     "tool_wear_min",
 ]
+PHYSICS_FEATURE_COLS: list[str] = [
+    "temp_delta_k",
+    "mechanical_power_w",
+    "torque_wear_product",
+]
+FEATURE_COLS: list[str] = BASE_FEATURE_COLS + PHYSICS_FEATURE_COLS
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +91,23 @@ def load_prepared_frame(csv_path: Path = CLEAN_DATASET_PATH) -> pd.DataFrame:
     return df
 
 
+def add_physics_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Adds deterministic physics-derived inputs used by benchmark models."""
+    missing = [column for column in BASE_FEATURE_COLS if column not in frame.columns]
+    if missing:
+        raise ValueError(f"Не хватает исходных признаков для physics features: {missing}")
+
+    enriched = frame[BASE_FEATURE_COLS].copy()
+    enriched["temp_delta_k"] = (
+        enriched["process_temperature_k"] - enriched["air_temperature_k"]
+    )
+    enriched["mechanical_power_w"] = (
+        enriched["torque_nm"] * enriched["rotational_speed_rpm"] * 2.0 * np.pi / 60.0
+    )
+    enriched["torque_wear_product"] = enriched["torque_nm"] * enriched["tool_wear_min"]
+    return enriched
+
+
 def load_prepared_split(
     csv_path: Path = CLEAN_DATASET_PATH,
     random_state: int = HOLDOUT_SEED,
@@ -97,7 +120,7 @@ def load_prepared_split(
     df = load_prepared_frame(csv_path)
     df["type_encoded"] = df["type"].map(TYPE_MAP).astype(int)
 
-    X = df[FEATURE_COLS]
+    X = add_physics_features(df[BASE_FEATURE_COLS])
     y = df["machine_failure"].astype(int)
     y_array = y.to_numpy()
 

@@ -27,7 +27,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.svm import SVC
 
-from ml.baseline import FEATURE_COLS, load_prepared_split
+from ml.baseline import BASE_FEATURE_COLS, FEATURE_COLS, load_prepared_split
 
 logging.basicConfig(
     level=logging.INFO,
@@ -237,21 +237,15 @@ def verify_hypotheses(
         "confirmed": auc_ord >= (auc_ohe - 0.005),
     }
 
-    # H5: Ablation study производных физических признаков
-    def add_physics(frame: pd.DataFrame) -> pd.DataFrame:
-        ext = frame.copy()
-        ext["temp_delta_k"] = ext["process_temperature_k"] - ext["air_temperature_k"]
-        ext["mechanical_power_w"] = ext["torque_nm"] * ext["rotational_speed_rpm"] * 2.0 * np.pi / 60.0
-        ext["torque_wear_product"] = ext["torque_nm"] * ext["tool_wear_min"]
-        return ext
-
-    mlp_phys = Pipeline([("scaler", StandardScaler()), ("clf", MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=400, early_stopping=True, random_state=42))]).fit(add_physics(X_train), y_train)
-    pr_phys = float(average_precision_score(y_test_np, mlp_phys.predict_proba(add_physics(X_test))[:, 1]))
+    # H5: Ablation of the shared physics features against the raw inputs.
+    mlp_base = Pipeline([("scaler", StandardScaler()), ("clf", MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=400, early_stopping=True, random_state=42))]).fit(X_train[BASE_FEATURE_COLS], y_train)
+    pr_base = float(average_precision_score(y_test_np, mlp_base.predict_proba(X_test[BASE_FEATURE_COLS])[:, 1]))
+    pr_phys = float(average_precision_score(y_test_np, mlp.predict_proba(X_test)[:, 1]))
     report["H5_physics_features"] = {
-        "pr_auc_base": round(pr_mlp, 4),
+        "pr_auc_base": round(pr_base, 4),
         "pr_auc_with_physics": round(pr_phys, 4),
-        "delta": round(pr_phys - pr_mlp, 4),
-        "confirmed": (pr_phys - pr_mlp) > 0.03 and pr_phys < 0.99,
+        "delta": round(pr_phys - pr_base, 4),
+        "confirmed": (pr_phys - pr_base) > 0.03 and pr_phys < 0.99,
     }
 
     return report
