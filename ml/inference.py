@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import joblib
 import numpy as np
@@ -17,6 +17,7 @@ import pandas as pd
 import torch
 import torch.nn as nn
 
+from ml.config import DEFAULT_WARNING_RATIO
 from ml.train import DefaultBinaryClassifier
 
 try:
@@ -28,6 +29,21 @@ logger = logging.getLogger("ml.inference")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODELS_DIR = PROJECT_ROOT / "ml/models"
+
+
+def risk_level_for_probability(
+    probability: float,
+    threshold: float,
+    warning_ratio: float = DEFAULT_WARNING_RATIO,
+) -> Literal["NORMAL", "WARNING", "CRITICAL"]:
+    """Classifies risk using warning and critical cutoffs relative to model threshold."""
+    if not 0.0 < warning_ratio < 1.0:
+        raise ValueError("warning_ratio должен быть между 0 и 1.")
+    if probability >= threshold:
+        return "CRITICAL"
+    if probability >= threshold * warning_ratio:
+        return "WARNING"
+    return "NORMAL"
 
 
 class InferenceService:
@@ -51,6 +67,7 @@ class InferenceService:
         self.transformer: Any = None
         self.model: nn.Module | None = None
         self.threshold: float = 0.70
+        self.warning_ratio: float = DEFAULT_WARNING_RATIO
         self.model_version: str = "v1"
 
         self.load_artifacts()
@@ -65,6 +82,14 @@ class InferenceService:
 
         self.metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
         self.threshold = float(self.metadata.get("threshold", 0.70))
+        self.warning_ratio = float(
+            self.metadata.get("warning_ratio", DEFAULT_WARNING_RATIO)
+        )
+        if not 0.0 < self.warning_ratio < 1.0:
+            raise ValueError(
+                f"Некорректный warning_ratio в metadata: {self.warning_ratio}; "
+                "ожидается значение между 0 и 1."
+            )
         self.model_version = str(self.metadata.get("model_version", "v1"))
         input_dim = int(self.metadata.get("input_dim", 6))
 
@@ -139,12 +164,10 @@ class InferenceService:
         probability = float(torch.sigmoid(logits).cpu().item())
         is_failure = probability >= active_threshold
 
-        risk_level = (
-            "CRITICAL"
-            if probability >= 0.70
-            else "WARNING"
-            if probability >= 0.50
-            else "NORMAL"
+        risk_level = risk_level_for_probability(
+            probability,
+            active_threshold,
+            self.warning_ratio,
         )
 
         return {

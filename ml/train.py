@@ -36,6 +36,7 @@ try:
     from ml.config import (
         DATA_DIR,
         DATASET_PATH,
+        DEFAULT_WARNING_RATIO,
         METADATA_PATH,
         MODEL_PATH,
         MODEL_VERSION,
@@ -46,6 +47,7 @@ try:
 except ImportError:
     RANDOM_SEED = 42
     MODEL_VERSION = "v1"
+    DEFAULT_WARNING_RATIO = 0.5
     DATA_DIR = Path("ml/data")
     DATASET_PATH = DATA_DIR / "ai4i2020.csv"
     MODELS_DIR = Path("ml/models")
@@ -383,6 +385,7 @@ def train_pipeline(
         "random_seed": seed,
         "pos_weight": round(pos_weight_value, 4),
         "threshold": final_threshold,
+        "warning_ratio": DEFAULT_WARNING_RATIO,
         "threshold_rationale": threshold_rationale,
         "val_searched_threshold": searched_threshold,
         "val_threshold_metrics": val_threshold_metrics,

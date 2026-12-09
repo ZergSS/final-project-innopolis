@@ -178,6 +178,7 @@ async def get_model_info(
         model_version=service.model_version,
         architecture=str(meta.get("architecture", "BinaryClassifier")),
         threshold=service.threshold,
+        warning_ratio=service.warning_ratio,
         features=list(meta.get("features", [])),
         test_metrics=dict(meta.get("test_metrics", {})),
         inference_latency_ms=meta.get("inference_latency_ms"),

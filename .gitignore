@@ -1,7 +1,7 @@
 .git
 .venv
 venv
-__pycache__
+etl/__pycache__
 *.py[cod]
 .pytest_cache
 .coverage
@@ -21,7 +21,9 @@ ml/models/eval_plots
 .idea
 .codeassistant
 .pyc
-__pycache__
+ml/__pycache__
+feature_store/__pycache__
+alembic/__pycache__
 tools/*
 
 

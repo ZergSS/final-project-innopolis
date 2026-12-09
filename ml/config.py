@@ -15,6 +15,7 @@ DATASET_PATH: Path = DATA_DIR / "ai4i2020.csv"
 
 MODEL_VERSION: str = "v1"
 RANDOM_SEED: int = 42
+DEFAULT_WARNING_RATIO: float = 0.5
 
 MODEL_PATH: Path = MODELS_DIR / f"model_{MODEL_VERSION}.pt"
 TRANSFORMER_PATH: Path = MODELS_DIR / f"transformer_{MODEL_VERSION}.joblib"

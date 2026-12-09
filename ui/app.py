@@ -169,6 +169,8 @@ def render_manual_prediction() -> None:
 def build_risk_chart(
     df: pd.DataFrame,
     equipment_id: str,
+    threshold: float | None,
+    warning_ratio: float,
 ) -> go.Figure:
     """Создаёт интерактивный график риска за последнюю минуту."""
     now = datetime.now(timezone.utc)
@@ -204,21 +206,23 @@ def build_risk_chart(
         )
     )
 
-    fig.add_hline(
-        y=50,
-        line_dash="dash",
-        line_color="#e67e22",
-        annotation_text="WARNING — 50%",
-        annotation_position="top left",
-    )
+    if threshold is not None:
+        warning_threshold = threshold * warning_ratio
+        fig.add_hline(
+            y=warning_threshold * 100,
+            line_dash="dash",
+            line_color=RISK_COLORS["WARNING"],
+            annotation_text=f"WARNING — {warning_threshold:.1%}",
+            annotation_position="top left",
+        )
 
-    fig.add_hline(
-        y=70,
-        line_dash="dash",
-        line_color="#c0392b",
-        annotation_text="CRITICAL — 70%",
-        annotation_position="top left",
-    )
+        fig.add_hline(
+            y=threshold * 100,
+            line_dash="dash",
+            line_color=RISK_COLORS["CRITICAL"],
+            annotation_text=f"CRITICAL — {threshold:.1%}",
+            annotation_position="top left",
+        )
 
     fig.update_layout(
         title=f"Вероятность отказа — {equipment_id}",
@@ -255,7 +259,7 @@ def build_risk_chart(
 
 
 @st.fragment(run_every=f"{CHART_REFRESH_SECONDS}s")
-def render_equipment_monitoring() -> None:
+def render_equipment_monitoring(model_info: dict[str, Any] | None) -> None:
     """Автоматически обновляемый мониторинг оборудования."""
     st.divider()
     st.header("Мониторинг оборудования")
@@ -364,7 +368,22 @@ def render_equipment_monitoring() -> None:
         len(window_df),
     )
 
-    fig = build_risk_chart(df, selected_equipment)
+    threshold = (
+        float(model_info["threshold"])
+        if model_info is not None
+        else None
+    )
+    warning_ratio = (
+        float(model_info.get("warning_ratio", 0.5))
+        if model_info is not None
+        else 0.5
+    )
+    fig = build_risk_chart(
+        df,
+        selected_equipment,
+        threshold=threshold,
+        warning_ratio=warning_ratio,
+    )
 
     st.plotly_chart(
         fig,
@@ -377,10 +396,16 @@ def render_equipment_monitoring() -> None:
         },
     )
 
+    threshold_caption = (
+        f"Пороги текущей модели: WARNING — {threshold * warning_ratio:.1%}, "
+        f"CRITICAL — {threshold:.1%}."
+        if threshold is not None
+        else "Пороговые линии скрыты: API не предоставило порог модели."
+    )
     st.caption(
         "Отображается скользящее окно последних 60 секунд. "
         "Обновление каждые 2 секунды. "
-        "Пороговые линии: WARNING — 50%, CRITICAL — 70%."
+        f"{threshold_caption}"
     )
 
     st.caption(
@@ -451,16 +476,19 @@ def main() -> None:
 
     if model_info:
         features = model_info.get("features") or []
+        threshold = float(model_info["threshold"])
+        warning_threshold = threshold * float(model_info.get("warning_ratio", 0.5))
 
         st.info(
             f"Модель {model_info.get('model_version')} · "
             f"архитектура {model_info.get('architecture')} · "
-            f"порог {model_info.get('threshold')} · "
+            f"порог {threshold:.4f} · "
+            f"WARNING от {warning_threshold:.4f} · "
             f"входных признаков {len(features)}"
         )
 
     render_manual_prediction()
-    render_equipment_monitoring()
+    render_equipment_monitoring(model_info)
 
 
 if __name__ == "__main__":

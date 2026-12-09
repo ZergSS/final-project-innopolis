@@ -140,6 +140,7 @@ class ModelInfoResponse(BaseModel):
     model_version: str
     architecture: str
     threshold: float
+    warning_ratio: float = Field(..., gt=0.0, lt=1.0)
     features: list[str]
     test_metrics: dict[str, Any]
     inference_latency_ms: float | None = None

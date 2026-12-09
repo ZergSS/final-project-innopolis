@@ -14,6 +14,7 @@
   "random_seed": 42,
   "pos_weight": 28.4931,
   "threshold": 0.535,
+  "warning_ratio": 0.5,
   "threshold_rationale": "Порог 0.535 выбран на валидации как максимальный recall при FPR < 0.1 (запас к лимиту BR-2 = 0.15), val recall=0.8519, val FPR=0.0996. Тестовая выборка для выбора порога не использовалась.",
   "val_searched_threshold": 0.535,
   "val_threshold_metrics": {

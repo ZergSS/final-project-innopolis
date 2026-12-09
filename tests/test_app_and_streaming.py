@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import AsyncMock
 
+import pandas as pd
 import pytest
 from httpx import AsyncClient
 from pydantic import ValidationError
@@ -16,6 +17,8 @@ from app import main as app_module
 from app.config import settings
 from app.kafka_bus import KafkaEventBus
 from app.schemas import SensorFeaturesInput, TelemetryCreate
+from ml.inference import risk_level_for_probability
+from ui.app import build_risk_chart
 
 
 async def _run_asgi_lifespan(target: Any) -> list[dict[str, Any]]:
@@ -76,6 +79,60 @@ def test_sensor_schema_validation_bounds_and_thermodynamics() -> None:
         )
 
 
+@pytest.mark.parametrize("threshold", [0.535, 0.0167])
+def test_risk_levels_follow_model_threshold(threshold: float) -> None:
+    warning_threshold = threshold * 0.5
+    probabilities = [
+        warning_threshold / 2,
+        warning_threshold,
+        (warning_threshold + threshold) / 2,
+        threshold,
+        min(1.0, threshold + (1.0 - threshold) / 2),
+    ]
+
+    levels = [
+        risk_level_for_probability(probability, threshold, warning_ratio=0.5)
+        for probability in probabilities
+    ]
+
+    assert levels == [
+        "NORMAL",
+        "WARNING",
+        "WARNING",
+        "CRITICAL",
+        "CRITICAL",
+    ]
+    assert [
+        level == "CRITICAL"
+        for level in levels
+    ] == [
+        probability >= threshold
+        for probability in probabilities
+    ]
+    assert risk_level_for_probability(0.688, 0.535) == "CRITICAL"
+
+
+def test_risk_chart_threshold_lines_follow_model_metadata() -> None:
+    history = pd.DataFrame(
+        {
+            "created_at": [datetime.now(timezone.utc)],
+            "failure_probability": [0.688],
+            "risk_level": ["CRITICAL"],
+        }
+    )
+
+    chart = build_risk_chart(
+        history,
+        "CNC-001",
+        threshold=0.535,
+        warning_ratio=0.5,
+    )
+
+    assert [shape.y0 for shape in chart.layout.shapes] == pytest.approx(
+        [26.75, 53.5]
+    )
+
+
 @pytest.mark.asyncio
 async def test_app_lifespan_startup_initializes_model(
     monkeypatch: pytest.MonkeyPatch,
@@ -110,6 +167,7 @@ async def test_health_and_model_info_endpoints(api_client: AsyncClient) -> None:
     body = info_res.json()
     assert body["model_version"] == "v1"
     assert body["threshold"] == pytest.approx(0.70)
+    assert body["warning_ratio"] == pytest.approx(0.5)
 
 
 @pytest.mark.asyncio
@@ -158,7 +216,7 @@ async def test_predict_and_telemetry_idempotency(api_client: AsyncClient) -> Non
 async def test_kafka_bus_process_message_and_alert_publishing(
     async_db_session: AsyncSession,
 ) -> None:
-    """Проверяет обработку сообщения из Kafka и отправку критического алерта при высоком риске."""
+    """Проверяет, что Kafka-алерт зависит от predicted_failure, а не risk_level."""
 
     class _DummySessionCtx:
         async def __aenter__(self) -> AsyncSession:
@@ -169,10 +227,10 @@ async def test_kafka_bus_process_message_and_alert_publishing(
 
     def _mock_inference(_: dict[str, Any]) -> dict[str, Any]:
         return {
-            "failure_probability": 0.91,
+            "failure_probability": 0.688,
             "predicted_failure": 1,
-            "risk_level": "CRITICAL",
-            "threshold": 0.70,
+            "risk_level": "WARNING",
+            "threshold": 0.535,
             "model_version": "v1",
         }
 
