@@ -34,7 +34,6 @@ logger = logging.getLogger("ml.train")
 # Импорт проектных модулей с сохранением совместимости контрактов репозитория
 try:
     from ml.config import (
-        DATA_DIR,
         DATASET_PATH,
         DEFAULT_WARNING_RATIO,
         METADATA_PATH,
@@ -48,8 +47,8 @@ except ImportError:
     RANDOM_SEED = 42
     MODEL_VERSION = "v1"
     DEFAULT_WARNING_RATIO = 0.5
-    DATA_DIR = Path("ml/data")
-    DATASET_PATH = DATA_DIR / "ai4i2020.csv"
+    CLEAN_DATASET_PATH = Path("data/processed/clean.csv")
+    DATASET_PATH = CLEAN_DATASET_PATH
     MODELS_DIR = Path("ml/models")
     MODEL_PATH = MODELS_DIR / "model_v1.pt"
     TRANSFORMER_PATH = MODELS_DIR / "transformer_v1.joblib"
@@ -91,6 +90,20 @@ FEATURE_COLUMNS: list[str] = [
     "torque_nm",
     "tool_wear_min",
 ]
+
+
+def load_training_dataset(dataset_path: Path = DATASET_PATH) -> pd.DataFrame:
+    """Загружает очищенный ETL-датасет; обучение на raw CSV не используется."""
+    if not dataset_path.is_file():
+        raise FileNotFoundError(
+            f"Очищенный датасет не найден: {dataset_path}. "
+            "Сначала запустите `uv run python -m etl.clean`."
+        )
+
+    source_df = pd.read_csv(dataset_path)
+    if source_df.empty:
+        raise ValueError(f"Очищенный датасет пуст: {dataset_path}")
+    return source_df.rename(columns=RAW_TO_SNAKE).copy()
 
 
 class DefaultFeatureTransformer:
@@ -239,15 +252,8 @@ def train_pipeline(
     seed_everything(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    if not dataset_path.exists():
-        alt_path = Path("data/raw/ai4i2020.csv")
-        if alt_path.exists():
-            dataset_path = alt_path
-        else:
-            raise FileNotFoundError(f"Датасет не найден: {dataset_path}")
-
-    raw_df = pd.read_csv(dataset_path)
-    df = raw_df.rename(columns=RAW_TO_SNAKE).copy()
+    df = load_training_dataset(dataset_path)
+    dataset_rows = len(df)
     y = df["machine_failure"].to_numpy(dtype=np.int64)
 
     # Стратифицированное разбиение: 64% train / 16% val / 20% test
@@ -381,6 +387,8 @@ def train_pipeline(
         "architecture": model.__class__.__name__,
         "input_dim": input_dim,
         "features": FEATURE_COLUMNS,
+        "dataset_path": str(dataset_path),
+        "dataset_rows": dataset_rows,
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "random_seed": seed,
         "pos_weight": round(pos_weight_value, 4),

@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from etl.clean import clean_dataframe
+from etl.clean import clean_dataframe, run_clean_pipeline
 from etl.feature_pipeline import build_features_df
 from etl.load_raw import COLUMN_RENAME_MAP
 from feature_store.online import (
@@ -22,7 +22,7 @@ from ml.baseline import load_prepared_split, run_baselines
 from ml.evaluate import analyze_prediction_errors, evaluate_binary_classifier
 from ml.experiments import compare_algorithms_cv, verify_hypotheses
 from ml.inference import InferenceService
-from ml.train import select_business_threshold
+from ml.train import load_training_dataset, select_business_threshold
 
 
 def test_etl_clean_and_feature_pipeline_no_leakage(synthetic_ai4i_csv: Path) -> None:
@@ -49,11 +49,51 @@ def test_etl_clean_and_feature_pipeline_no_leakage(synthetic_ai4i_csv: Path) -> 
     assert "wear_rate_norm" in enriched_features.columns
 
 
+def test_clean_pipeline_exports_fixed_processed_csv(
+    synthetic_ai4i_csv: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import etl.clean as clean_module
+
+    raw_df = pd.read_csv(synthetic_ai4i_csv).rename(columns=COLUMN_RENAME_MAP)
+    dirty_df = pd.concat(
+        [raw_df, raw_df.iloc[[0]], raw_df.iloc[[1]]],
+        ignore_index=True,
+    )
+    dirty_df.loc[len(dirty_df) - 1, "udi"] = 999999
+    dirty_df.loc[len(dirty_df) - 1, "air_temperature_k"] = 999.0
+
+    monkeypatch.setattr(clean_module, "create_engine", lambda *args, **kwargs: object())
+    monkeypatch.setattr(clean_module.pd, "read_sql", lambda *args, **kwargs: dirty_df)
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(FileNotFoundError, match="Сначала запустите"):
+        load_training_dataset()
+
+    cleaned = run_clean_pipeline(db_url="postgresql://test")
+    export_path = tmp_path / "data" / "processed" / "clean.csv"
+    training_df = load_training_dataset()
+
+    assert export_path.is_file()
+    exported = pd.read_csv(export_path)
+    assert len(exported) == len(raw_df)
+    assert len(training_df) == len(cleaned)
+    assert len(training_df) == len(exported)
+    assert exported["udi"].is_unique
+    assert exported["air_temperature_k"].between(280.0, 330.0).all()
+    assert list(exported.columns) == list(cleaned.columns)
+
+
 def test_business_threshold_and_error_analysis(
     synthetic_ai4i_csv: Path,
     trained_artifacts: dict[str, Any],
 ) -> None:
     """Проверяет подбор порога по BR-1/BR-2, графики оценки и разбор ошибок."""
+    assert trained_artifacts["metadata"]["dataset_rows"] == len(
+        pd.read_csv(synthetic_ai4i_csv)
+    )
+
     y_true = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1])
     y_proba = np.array([0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.85, 0.72, 0.78, 0.90, 0.65])
 

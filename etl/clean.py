@@ -12,6 +12,7 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 
 from etl.load_raw import DEFAULT_DB_URL
+from ml.config import CLEAN_DATASET_PATH
 
 logging.basicConfig(
     level=logging.INFO,
@@ -70,7 +71,7 @@ def clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
 def run_clean_pipeline(
     db_url: str = DEFAULT_DB_URL,
-    export_csv_path: Path | None = Path("data/processed/ai4i_clean.csv"),
+    export_csv_path: Path | None = CLEAN_DATASET_PATH,
 ) -> pd.DataFrame:
     """Читает raw.ai4i_raw, выполняет очистку, сохраняет в cleaned.ai4i_clean и CSV."""
     engine = create_engine(db_url, future=True)

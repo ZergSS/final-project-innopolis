@@ -251,15 +251,20 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 
 ```text
 ai4i2020.csv
-  → ETL: raw → cleaned → features (PostgreSQL)
-  → FeatureTransformer.fit(train)          # анти-leakage
+  → ETL: raw.ai4i_raw → cleaned.ai4i_clean → features (PostgreSQL)
+  → data/processed/clean.csv
+  → ml.train читает очищенный CSV
   → Stratified split: train / val / test
+  → FeatureTransformer.fit(train)          # анти-leakage
   → PyTorch MLP + BCEWithLogitsLoss(pos_weight)
   → Early stopping по val_loss
   → Подбор порога по бизнес-критерию (Recall ≥ 0.85, FPR < 0.15)
   → Оценка: ROC-AUC, PR-AUC, F1, Recall, FPR, анализ ошибок
   → Сохранение: model_v1.pt, transformer_v1.joblib, metadata_v1.json
 ```
+
+ETL и обучение используют один `CLEAN_DATASET_PATH` из `ml/config.py`. Обучение
+завершается ошибкой, если экспорт не создан.
 
 ### 5.2 Поток онлайн-инференса (real-time)
 

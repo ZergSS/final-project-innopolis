@@ -11,7 +11,8 @@ DATA_DIR: Path = Path("ml/data")
 MODELS_DIR: Path = Path("ml/models")
 DOCS_DIR: Path = Path("docs")
 
-DATASET_PATH: Path = DATA_DIR / "ai4i2020.csv"
+CLEAN_DATASET_PATH: Path = Path("data/processed/clean.csv")
+DATASET_PATH: Path = CLEAN_DATASET_PATH
 
 MODEL_VERSION: str = "v1"
 RANDOM_SEED: int = 42

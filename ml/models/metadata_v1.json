@@ -10,7 +10,9 @@
     "torque_nm",
     "tool_wear_min"
   ],
-  "trained_at": "2026-12-08T07:48:29.306568+00:00",
+  "dataset_path": "data/processed/clean.csv",
+  "dataset_rows": 10000,
+  "trained_at": "2026-12-09T11:38:15.833713+00:00",
   "random_seed": 42,
   "pos_weight": 28.4931,
   "threshold": 0.535,
@@ -76,7 +78,7 @@
     "test_negatives": 1932
   },
   "br1_recall_established": false,
-  "inference_latency_ms": 0.157,
+  "inference_latency_ms": 0.162,
   "meets_all_business_requirements": true,
   "error_analysis": {
     "threshold": 0.535,
