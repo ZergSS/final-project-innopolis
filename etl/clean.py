@@ -2,9 +2,11 @@
 
 Запуск:
     python -m etl.clean
+    python -m etl.clean --from-raw-csv ml/data/ai4i2020.csv
 """
 from __future__ import annotations
 
+import argparse
 import logging
 from pathlib import Path
 
@@ -69,6 +71,25 @@ def clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     return cleaned.reset_index(drop=True)
 
 
+def export_clean_csv(
+    raw_csv_path: Path,
+    export_csv_path: Path = CLEAN_DATASET_PATH,
+) -> pd.DataFrame:
+    """Строит очищенный CSV из raw CSV без подключения к PostgreSQL."""
+    from etl.load_raw import COLUMN_RENAME_MAP
+
+    raw_df = pd.read_csv(raw_csv_path).rename(columns=COLUMN_RENAME_MAP)
+    cleaned = clean_dataframe(raw_df)
+    export_csv_path.parent.mkdir(parents=True, exist_ok=True)
+    cleaned.to_csv(export_csv_path, index=False)
+    logger.info(
+        "Очищенный датасет сохранён в %s (%d строк)",
+        export_csv_path,
+        len(cleaned),
+    )
+    return cleaned
+
+
 def run_clean_pipeline(
     db_url: str = DEFAULT_DB_URL,
     export_csv_path: Path | None = CLEAN_DATASET_PATH,
@@ -96,4 +117,15 @@ def run_clean_pipeline(
 
 
 if __name__ == "__main__":
-    run_clean_pipeline()
+    parser = argparse.ArgumentParser(description="Очистка AI4I 2020")
+    parser.add_argument(
+        "--from-raw-csv",
+        type=Path,
+        default=None,
+        help="собрать clean.csv из сырого CSV без подключения к PostgreSQL",
+    )
+    args = parser.parse_args()
+    if args.from_raw_csv:
+        export_clean_csv(args.from_raw_csv)
+    else:
+        run_clean_pipeline()

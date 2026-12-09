@@ -27,6 +27,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
+from ml.config import CLEAN_DATASET_PATH, HOLDOUT_SEED
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
@@ -64,40 +66,60 @@ class BaselineResult:
     meets_br2_fpr: bool
 
 
-def load_prepared_split(
-    csv_path: Path = Path("ml/data/ai4i2020.csv"),
-    random_state: int = 42,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, pd.DataFrame]:
-    """Загружает датасет и выполняет стратифицированное разбиение 80/20."""
+def load_prepared_frame(csv_path: Path = CLEAN_DATASET_PATH) -> pd.DataFrame:
+    """Читает очищенный датасет; сырой CSV очищает по правилам ETL."""
     if not csv_path.exists():
-        csv_path = Path("data/raw/ai4i2020.csv")
+        raise FileNotFoundError(
+            f"Датасет {csv_path} не найден. Выполните "
+            "`uv run python -m ml.download_data`, затем "
+            "`uv run python -m etl.clean --from-raw-csv ml/data/ai4i2020.csv` "
+            "(или передайте csv_path явно)."
+        )
 
-    df = pd.read_csv(csv_path).rename(
-        columns={
-            "Type": "type",
-            "Air temperature [K]": "air_temperature_k",
-            "Process temperature [K]": "process_temperature_k",
-            "Rotational speed [rpm]": "rotational_speed_rpm",
-            "Torque [Nm]": "torque_nm",
-            "Tool wear [min]": "tool_wear_min",
-            "Machine failure": "machine_failure",
-            "TWF": "twf",
-            "HDF": "hdf",
-            "PWF": "pwf",
-            "OSF": "osf",
-            "RNF": "rnf",
-        }
-    )
+    df = pd.read_csv(csv_path)
+    if "UDI" in df.columns:
+        from etl.clean import clean_dataframe
+        from etl.load_raw import COLUMN_RENAME_MAP
+
+        df = clean_dataframe(df.rename(columns=COLUMN_RENAME_MAP))
+    return df
+
+
+def load_prepared_split(
+    csv_path: Path = CLEAN_DATASET_PATH,
+    random_state: int = HOLDOUT_SEED,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, pd.DataFrame]:
+    """Делит данные 64/16/20 тем же seed, что и production holdout.
+
+    Возвращает train (64%) и test (20%); validation (16%) оставлена production
+    для выбора порога и не используется при обучении экспериментов.
+    """
+    df = load_prepared_frame(csv_path)
     df["type_encoded"] = df["type"].map(TYPE_MAP).astype(int)
 
     X = df[FEATURE_COLS]
     y = df["machine_failure"].astype(int)
+    y_array = y.to_numpy()
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.20, random_state=random_state, stratify=y
+    indices = np.arange(len(df))
+    idx_train_val, idx_test = train_test_split(
+        indices, test_size=0.20, random_state=random_state, stratify=y_array
     )
-    test_meta = df.loc[X_test.index].copy()
-    return X_train, X_test, y_train, y_test, test_meta
+    idx_train, _idx_val = train_test_split(
+        idx_train_val,
+        test_size=0.20,
+        random_state=random_state,
+        stratify=y_array[idx_train_val],
+    )
+
+    test_meta = df.iloc[idx_test].copy()
+    return (
+        X.iloc[idx_train],
+        X.iloc[idx_test],
+        y.iloc[idx_train],
+        y.iloc[idx_test],
+        test_meta,
+    )
 
 
 def evaluate_predictions(
@@ -131,7 +153,7 @@ def evaluate_predictions(
 
 
 def run_baselines(
-    csv_path: Path = Path("ml/data/ai4i2020.csv"),
+    csv_path: Path = CLEAN_DATASET_PATH,
     output_path: Path = Path("ml/data/baseline_metrics.json"),
 ) -> list[BaselineResult]:
     """Обучает LogisticRegression и DecisionTreeClassifier (порог 0.5) и сохраняет отчёт."""

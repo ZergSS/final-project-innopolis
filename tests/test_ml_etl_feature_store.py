@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from etl.clean import clean_dataframe, run_clean_pipeline
+from etl.clean import clean_dataframe, export_clean_csv, run_clean_pipeline
 from etl.feature_pipeline import build_features_df
 from etl.load_raw import COLUMN_RENAME_MAP
 from feature_store.online import (
@@ -18,7 +18,7 @@ from feature_store.online import (
     OnlineFeatureStore,
 )
 from feature_store.scraper import fetch_and_enrich_specs, parse_specs_from_html
-from ml.baseline import load_prepared_split, run_baselines
+from ml.baseline import load_prepared_frame, load_prepared_split, run_baselines
 from ml.download_data import canonical_sha256, validate_dataset
 from ml.evaluate import (
     analyze_prediction_errors,
@@ -184,6 +184,33 @@ def test_clean_pipeline_exports_fixed_processed_csv(
     assert exported["udi"].is_unique
     assert exported["air_temperature_k"].between(280.0, 330.0).all()
     assert list(exported.columns) == list(cleaned.columns)
+
+
+def test_export_clean_csv_and_production_compatible_baseline_split(
+    synthetic_ai4i_csv: Path,
+    tmp_path: Path,
+) -> None:
+    clean_path = tmp_path / "processed" / "clean.csv"
+    cleaned = export_clean_csv(synthetic_ai4i_csv, clean_path)
+    loaded = load_prepared_frame(clean_path)
+
+    X_train, X_test, _, _, test_meta = load_prepared_split(clean_path)
+
+    assert clean_path.is_file()
+    assert len(loaded) == len(cleaned) == len(pd.read_csv(synthetic_ai4i_csv))
+    assert len(X_train) == int(len(cleaned) * 0.64)
+    assert len(X_test) == int(len(cleaned) * 0.20)
+
+    from sklearn.model_selection import train_test_split
+
+    labels = cleaned["machine_failure"].to_numpy()
+    _, expected_test_indices = train_test_split(
+        np.arange(len(cleaned)),
+        test_size=0.20,
+        random_state=42,
+        stratify=labels,
+    )
+    assert test_meta["udi"].tolist() == cleaned.iloc[expected_test_indices]["udi"].tolist()
 
 
 def test_business_threshold_and_error_analysis(
