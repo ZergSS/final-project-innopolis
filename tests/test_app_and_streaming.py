@@ -13,6 +13,7 @@ from httpx import AsyncClient
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import database as database_module
 from app import main as app_module
 from app.config import settings
 from app.kafka_bus import KafkaEventBus
@@ -161,12 +162,20 @@ async def test_health_and_model_info_endpoints(
     feature_store.health_check.return_value = True
     monkeypatch.setattr(app_module.state, "feature_store", feature_store)
 
+    class _UnavailableDatabase:
+        def connect(self) -> None:
+            raise OSError("PostgreSQL is unavailable")
+
+    monkeypatch.setattr(database_module, "engine", _UnavailableDatabase())
+
     health_res = await api_client.get("/healthz")
     assert health_res.status_code == 200
     assert health_res.json() == {"status": "ok"}
 
     ready_res = await api_client.get("/readyz")
     assert ready_res.status_code == 200
+    assert ready_res.json()["status"] == "degraded"
+    assert ready_res.json()["dependencies"]["database"] is False
     assert ready_res.json()["dependencies"]["ml_model"] is True
     feature_store.health_check.assert_awaited_once()
 

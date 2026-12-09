@@ -54,6 +54,6 @@ async def check_db_health() -> bool:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         return True
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, OSError) as exc:
         logger.warning("Проверка доступности БД завершилась ошибкой: %s", exc)
         return False
