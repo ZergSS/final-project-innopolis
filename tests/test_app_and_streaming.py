@@ -152,8 +152,15 @@ async def test_app_lifespan_startup_initializes_model(
 
 
 @pytest.mark.asyncio
-async def test_health_and_model_info_endpoints(api_client: AsyncClient) -> None:
+async def test_health_and_model_info_endpoints(
+    api_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Проверяет системные пробы /healthz, /readyz и метаданные модели."""
+    feature_store = AsyncMock()
+    feature_store.health_check.return_value = True
+    monkeypatch.setattr(app_module.state, "feature_store", feature_store)
+
     health_res = await api_client.get("/healthz")
     assert health_res.status_code == 200
     assert health_res.json() == {"status": "ok"}
@@ -161,6 +168,7 @@ async def test_health_and_model_info_endpoints(api_client: AsyncClient) -> None:
     ready_res = await api_client.get("/readyz")
     assert ready_res.status_code == 200
     assert ready_res.json()["dependencies"]["ml_model"] is True
+    feature_store.health_check.assert_awaited_once()
 
     info_res = await api_client.get("/api/v1/model/info")
     assert info_res.status_code == 200
@@ -171,8 +179,33 @@ async def test_health_and_model_info_endpoints(api_client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_predict_and_telemetry_idempotency(api_client: AsyncClient) -> None:
+async def test_feature_store_endpoint_awaits_async_redis(
+    api_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    feature_store = AsyncMock()
+    feature_store.health_check.return_value = True
+    feature_store.get_entity_features.return_value = {"torque_nm": 42.8}
+    monkeypatch.setattr(app_module.state, "feature_store", feature_store)
+
+    response = await api_client.get("/api/v1/feature-store/CNC-101")
+
+    assert response.status_code == 200
+    assert response.json() == {"torque_nm": 42.8}
+    feature_store.health_check.assert_awaited_once()
+    feature_store.get_entity_features.assert_awaited_once_with("CNC-101")
+
+
+@pytest.mark.asyncio
+async def test_predict_and_telemetry_idempotency(
+    api_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Проверяет /predict, сохранение телеметрии и идемпотентность /telemetry/bulk."""
+    feature_store = AsyncMock()
+    feature_store.health_check.return_value = True
+    monkeypatch.setattr(app_module.state, "feature_store", feature_store)
+
     payload = {
         "equipment_id": "CNC-101",
         "timestamp": "2026-12-04T12:00:00Z",
@@ -193,6 +226,8 @@ async def test_predict_and_telemetry_idempotency(api_client: AsyncClient) -> Non
     ingest_res = await api_client.post("/api/v1/telemetry", json=payload)
     assert ingest_res.status_code == 201
     assert ingest_res.json()["equipment_id"] == "CNC-101"
+    feature_store.health_check.assert_awaited_once()
+    feature_store.put_entity_features.assert_awaited_once()
 
     # Повторный bulk с тем же (equipment_id, timestamp) не создаёт дублей
     bulk_res = await api_client.post("/api/v1/telemetry/bulk", json={"items": [payload]})

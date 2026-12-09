@@ -15,6 +15,7 @@ from typing import Any
 
 import pandas as pd
 import redis
+import redis.asyncio as async_redis
 from sqlalchemy import create_engine
 
 logger = logging.getLogger("feature_store.online")
@@ -129,3 +130,56 @@ class OnlineFeatureStore:
 
         logger.info("Материализовано %d векторов признаков в Online Feature Store", len(records))
         return len(records)
+
+
+class AsyncOnlineFeatureStore:
+    """Асинхронный Redis-клиент для использования из обработчиков FastAPI."""
+
+    def __init__(
+        self,
+        config: FeatureStoreConfig | None = None,
+        redis_client: async_redis.Redis[str] | None = None,
+    ) -> None:
+        self.config = config or FeatureStoreConfig()
+        self.client: async_redis.Redis[str] = (
+            redis_client
+            if redis_client is not None
+            else async_redis.Redis.from_url(
+                self.config.redis_url,
+                decode_responses=True,
+            )
+        )
+
+    def _feature_key(self, entity_id: str) -> str:
+        return f"{self.config.key_prefix}:entity:{entity_id.strip()}"
+
+    async def health_check(self) -> bool:
+        """Асинхронно проверяет доступность Redis."""
+        try:
+            return bool(await self.client.ping())
+        except redis.RedisError as exc:
+            logger.warning("Redis недоступен: %s", exc)
+            return False
+
+    async def put_entity_features(
+        self,
+        entity_id: str,
+        features: dict[str, Any],
+    ) -> None:
+        """Асинхронно записывает вектор признаков с TTL."""
+        await self.client.setex(
+            name=self._feature_key(entity_id),
+            time=self.config.ttl_seconds,
+            value=json.dumps(features, ensure_ascii=False),
+        )
+
+    async def get_entity_features(self, entity_id: str) -> dict[str, Any] | None:
+        """Асинхронно читает материализованный вектор признаков."""
+        raw_value = await self.client.get(self._feature_key(entity_id))
+        if raw_value is None:
+            return None
+        return json.loads(raw_value)
+
+    async def aclose(self) -> None:
+        """Закрывает соединения асинхронного Redis-клиента."""
+        await self.client.aclose()

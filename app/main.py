@@ -24,7 +24,7 @@ from app.schemas import (
     SensorFeaturesInput,
     TelemetryCreate,
 )
-from feature_store.online import FeatureStoreConfig, OnlineFeatureStore
+from feature_store.online import AsyncOnlineFeatureStore, FeatureStoreConfig
 from ml.inference import InferenceService
 
 logging.basicConfig(
@@ -39,7 +39,7 @@ class AppState:
 
     def __init__(self) -> None:
         self.inference_service: InferenceService | None = None
-        self.feature_store: OnlineFeatureStore | None = None
+        self.feature_store: AsyncOnlineFeatureStore | None = None
         self.kafka_bus: KafkaEventBus | None = None
 
 
@@ -82,7 +82,7 @@ class AppLifespan:
             state.inference_service = None
 
         # 2. Инициализация Online Feature Store (Redis).
-        state.feature_store = OnlineFeatureStore(
+        state.feature_store = AsyncOnlineFeatureStore(
             config=FeatureStoreConfig(redis_url=settings.redis_url)
         )
 
@@ -107,6 +107,10 @@ class AppLifespan:
     ) -> None:
         if state.kafka_bus is not None:
             await state.kafka_bus.stop()
+        feature_store = state.feature_store
+        state.feature_store = None
+        if feature_store is not None:
+            await feature_store.aclose()
 
 
 def app_lifespan(_: FastAPI) -> AppLifespan:
@@ -148,7 +152,7 @@ async def readyz() -> dict[str, Any]:
     db_ok = await check_db_health()
     model_ok = state.inference_service is not None
     redis_ok = (
-        state.feature_store.health_check()
+        await state.feature_store.health_check()
         if state.feature_store is not None
         else False
     )
@@ -279,8 +283,11 @@ async def ingest_telemetry(
         prediction_data=raw_result,
     )
 
-    if state.feature_store is not None and state.feature_store.health_check():
-        state.feature_store.put_entity_features(
+    if (
+        state.feature_store is not None
+        and await state.feature_store.health_check()
+    ):
+        await state.feature_store.put_entity_features(
             entity_id=payload.equipment_id,
             features={
                 "equipment_id": payload.equipment_id,
@@ -369,13 +376,16 @@ async def fleet_summary(
 )
 async def get_online_features(equipment_id: str) -> dict[str, Any]:
     """Читает актуальный вектор признаков станка из Redis Online Feature Store."""
-    if state.feature_store is None or not state.feature_store.health_check():
+    if (
+        state.feature_store is None
+        or not await state.feature_store.health_check()
+    ):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Online Feature Store (Redis) недоступен.",
         )
 
-    features = state.feature_store.get_entity_features(equipment_id)
+    features = await state.feature_store.get_entity_features(equipment_id)
     if features is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

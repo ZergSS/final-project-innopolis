@@ -12,7 +12,11 @@ import pandas as pd
 from etl.clean import clean_dataframe
 from etl.feature_pipeline import build_features_df
 from etl.load_raw import COLUMN_RENAME_MAP
-from feature_store.online import FeatureStoreConfig, OnlineFeatureStore
+from feature_store.online import (
+    AsyncOnlineFeatureStore,
+    FeatureStoreConfig,
+    OnlineFeatureStore,
+)
 from feature_store.scraper import fetch_and_enrich_specs, parse_specs_from_html
 from ml.baseline import load_prepared_split, run_baselines
 from ml.evaluate import analyze_prediction_errors, evaluate_binary_classifier
@@ -168,3 +172,37 @@ def test_online_feature_store_and_web_scraper() -> None:
     
     with pytest.raises(ValueError, match="не найдена таблица"):
             parse_specs_from_html("<table><tr><th>machine_type</th></tr></table>")
+
+
+@pytest.mark.asyncio
+async def test_async_online_feature_store_uses_async_redis_client() -> None:
+    class _FakeAsyncRedis:
+        def __init__(self) -> None:
+            self.storage: dict[str, str] = {}
+            self.closed = False
+
+        async def ping(self) -> bool:
+            return True
+
+        async def setex(self, name: str, time: int, value: str) -> None:
+            self.storage[name] = value
+
+        async def get(self, name: str) -> str | None:
+            return self.storage.get(name)
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    client = _FakeAsyncRedis()
+    store = AsyncOnlineFeatureStore(
+        config=FeatureStoreConfig(key_prefix="test:ai4i"),
+        redis_client=client,  # type: ignore[arg-type]
+    )
+
+    assert await store.health_check() is True
+    await store.put_entity_features(" L47181 ", {"torque_nm": 42.8})
+    assert await store.get_entity_features("L47181") == {"torque_nm": 42.8}
+    assert await store.get_entity_features("MISSING") is None
+
+    await store.aclose()
+    assert client.closed is True
