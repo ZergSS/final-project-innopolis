@@ -23,7 +23,7 @@ ai4i-predictive-maintenance/
 ├── ml/                 # ML-ядро: download_data, features (анти-leakage), model, train, evaluate, inference
 ├── etl/                # Пайплайны загрузки, очистки и генерации признаков
 ├── sql/                # Многослойное хранилище PostgreSQL (raw -> cleaned -> features -> enriched)
-├── feature_store/      # Online Feature Store на базе Redis + обогащение нормативов (Web Scraping)
+├── feature_store/      # Redis-снимки и отдельное чтение признаков; текущий inference напрямую Redis не читает
 ├── simulator/          # Симулятор потока телеметрии в Kafka
 ├── ui/                 # Streamlit-интерфейс оператора (вероятность отказа, уровень риска, история)
 ├── notebooks/          # Воспроизводимые ноутбуки: EDA (01), Baseline (02), Эксперименты (03), Финал (04)

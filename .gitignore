@@ -1,5 +1,4 @@
 .git
-.gitignore
 .venv
 venv
 __pycache__
@@ -13,9 +12,6 @@ htmlcov
 .env
 .env.*
 !.env.example
-notebooks
-docs
-tests
 data
 ml/data
 ml/models/eval_plots

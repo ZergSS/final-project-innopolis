@@ -49,7 +49,7 @@ flowchart TB
     end
 
     subgraph ONLINE["3. Online Feature Store"]
-        REDIS["Redis<br/>материализация признаков<br/>Python API чтения"]
+        REDIS["Redis<br/>снимок телеметрии и прогноза<br/>отдельное чтение по equipment_id"]
     end
 
     subgraph PROC["4. Компоненты обработки данных"]
@@ -100,8 +100,6 @@ flowchart TB
     INF --> KBUS
     KBUS --> OPS
     OPS --> FEA
-    FEA --> REDIS
-
     FEA --> FEAT
     FEAT --> TRAIN
     EXP --> TRAIN
@@ -110,7 +108,8 @@ flowchart TB
 
     REG --> INF
     API --> INF
-    REDIS --> INF
+    API -->|запись после /telemetry| REDIS
+    REDIS -->|GET /feature-store/{id}| API
     INF --> API
     API --> OPS
     API --> HC
@@ -154,7 +153,13 @@ flowchart TB
 | OLTP-хранилище | **PostgreSQL 16** | Слои raw/cleaned/features/enriched + операционные таблицы |
 | ORM | **SQLAlchemy 2.0 (asyncio)** + `asyncpg` | Асинхронный доступ к данным |
 | Миграции | **Alembic** | Версионирование схемы БД |
-| Online store | **Redis** | Материализация признаков для низколатентного чтения |
+| Online store | **Redis** | Хранит последний вектор телеметрии и результат прогноза; чтение доступно через отдельный endpoint |
+
+`POST /api/v1/predict` и `POST /api/v1/telemetry` передают признаки в модель из входного
+payload; эти маршруты не читают Redis. После сохранения `/telemetry` API записывает снимок
+телеметрии и результата в Redis. Он читается отдельно через
+`GET /api/v1/feature-store/{equipment_id}`. Метод `materialize_from_postgres()` для
+PostgreSQL → Redis реализован, но автоматически не запускается и в текущем API-потоке не вызывается.
 
 ### 3.3 Потоковая обработка
 
@@ -199,7 +204,7 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 **Эндпоинты:** `POST /equipment`, `GET /equipment`, `GET /equipment/{id}`,
 `POST /telemetry/batch`, `GET /equipment/{id}/telemetry`, `POST /predict`,
 `GET /equipment/{id}/predictions`, `GET /model/info`, `POST /model/reload`,
-`GET /healthz`, `GET /readyz`.
+`GET /feature-store/{equipment_id}`, `GET /healthz`, `GET /readyz`.
 
 **Неблокирующий инференс:** PyTorch-вызов выполняется через `loop.run_in_executor`,
 что исключает блокировку event loop.
