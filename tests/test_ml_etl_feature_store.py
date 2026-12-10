@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -390,6 +391,64 @@ def test_sklearn_backend_serves_metadata_threshold(
     assert prediction["failure_probability"] == pytest.approx(expected, abs=1e-12)
     assert prediction["predicted_failure"] == int(expected >= 0.4)
     assert prediction["model_version"] == "v2"
+
+
+def test_br3_single_request_latency_under_limit(
+    synthetic_ai4i_csv: Path,
+    tmp_path: Path,
+) -> None:
+    """Одиночный инференс вместе с препроцессингом укладывается в BR-3 (< 50 мс)."""
+    X_train, _, _, y_train, _, _, test_meta = load_prepared_split(
+        csv_path=synthetic_ai4i_csv
+    )
+    builder = BenchmarkFeatureBuilder()
+    model = HistGradientBoostingClassifier(random_state=42, max_iter=60)
+    model.fit(X_train.to_numpy(dtype=np.float64), y_train)
+
+    model_path = tmp_path / "model_v2.joblib"
+    transformer_path = tmp_path / "transformer_v2.joblib"
+    metadata_path = tmp_path / "metadata_v2.json"
+    joblib.dump(model, model_path)
+    joblib.dump(builder, transformer_path)
+    metadata_path.write_text(
+        json.dumps(
+            {
+                "model_version": "v2",
+                "backend": "sklearn",
+                "threshold": 0.4,
+                "warning_ratio": 0.5,
+                "input_dim": len(FEATURE_COLS),
+                "features": FEATURE_COLS,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    service = InferenceService(
+        model_path=model_path,
+        transformer_path=transformer_path,
+        metadata_path=metadata_path,
+    )
+    row = test_meta.iloc[0]
+    request = {
+        "machine_type": row["type"],
+        "air_temperature_k": row["air_temperature_k"],
+        "process_temperature_k": row["process_temperature_k"],
+        "rotational_speed_rpm": int(row["rotational_speed_rpm"]),
+        "torque_nm": row["torque_nm"],
+        "tool_wear_min": int(row["tool_wear_min"]),
+    }
+
+    for _ in range(5):
+        service.predict_single(**request)
+
+    latencies_ms = []
+    for _ in range(50):
+        started = time.perf_counter()
+        service.predict_single(**request)
+        latencies_ms.append((time.perf_counter() - started) * 1000)
+
+    assert float(np.median(latencies_ms)) < 50.0
 
 
 def test_baselines_and_experiments_pipeline(
