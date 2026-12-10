@@ -35,13 +35,13 @@ def make_notebook(cells: list[tuple[str, str]]) -> dict:
 NOTEBOOKS: dict[str, list[tuple[str, str]]] = {
     "notebooks/02_baseline_model.ipynb": [
         ("markdown", "# 02. Скрининг семейств моделей\nСемь фиксированных представителей сравниваются на 5-fold Stratified CV только внутри train-части split 64/16/20 (seed 42). Validation и test на этом этапе не используются."),
-        ("code", "import pandas as pd\n\nfrom ml.experiments import run_all_experiments\n\nreport = run_all_experiments()\ndf_screening = pd.DataFrame(report[\"screening_results\"])\ndf_screening"),
+        ("code", "import sys\nfrom pathlib import Path\n\nimport pandas as pd\n\nproject_root = next(\n    (parent for parent in (Path.cwd(), *Path.cwd().parents) if (parent / \"ml\" / \"experiments.py\").is_file()),\n    None,\n)\nif project_root is None:\n    raise FileNotFoundError(\"Не найден корень проекта с ml/experiments.py.\")\nif str(project_root) not in sys.path:\n    sys.path.insert(0, str(project_root))\n\nfrom ml.experiments import run_all_experiments\n\nreport = run_all_experiments(csv_path=project_root / \"data\" / \"processed\" / \"clean.csv\")\ndf_screening = pd.DataFrame(report[\"screening_results\"])\ndf_screening"),
         ("markdown", "## Shortlist\nВ shortlist попадают модели с mean PR-AUC не ниже `best mean PR-AUC − std лучшей модели`. Подбор гиперпараметров и порога выполняется последующими этапами; test здесь не используется."),
         ("code", "df_shortlist = pd.DataFrame(report[\"shortlist_results\"])\ndf_shortlist"),
     ],
     "notebooks/03_model_experiments.ipynb": [
         ("markdown", "# 03. Результаты скрининга моделей\nЭтот ноутбук отображает результаты единственного запуска из `ml/data/experiments_report.json`. Сначала выполните notebook 02; здесь модели повторно не обучаются."),
-        ("code", "import json\nfrom pathlib import Path\n\nimport pandas as pd\n\nreport_path = Path(\"ml/data/experiments_report.json\")\nif not report_path.exists():\n    raise FileNotFoundError(\"Сначала выполните notebook 02 для запуска screening.\")\nreport = json.loads(report_path.read_text(encoding=\"utf-8\"))\ncv_df = pd.DataFrame(report[\"screening_results\"])\ncv_df"),
+        ("code", "import json\nfrom pathlib import Path\n\nimport pandas as pd\n\nproject_root = next(\n    (parent for parent in (Path.cwd(), *Path.cwd().parents) if (parent / \"ml\" / \"experiments.py\").is_file()),\n    None,\n)\nif project_root is None:\n    raise FileNotFoundError(\"Не найден корень проекта с ml/experiments.py.\")\nreport_path = project_root / \"ml\" / \"data\" / \"experiments_report.json\"\nif not report_path.is_file():\n    raise FileNotFoundError(\"Сначала выполните notebook 02 для запуска screening.\")\nreport = json.loads(report_path.read_text(encoding=\"utf-8\"))\ncv_df = pd.DataFrame(report[\"screening_results\"])\ncv_df"),
         ("code", "shortlist_df = pd.DataFrame(report[\"shortlist_results\"])\nshortlist_df"),
         ("code", "shortlist_df.loc[shortlist_df[\"shortlisted\"], [\"algorithm\", \"cv_pr_auc_mean\", \"cv_pr_auc_std\", \"selection_reason\"]]"),
     ],
