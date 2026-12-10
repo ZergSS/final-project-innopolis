@@ -244,9 +244,12 @@ def analyze_prediction_errors(
     threshold: float = 0.70,
 ) -> dict[str, Any]:
     df_err = test_meta.copy().reset_index(drop=True)
+    proba = np.asarray(y_proba, dtype=float)
     df_err["y_true"] = np.asarray(y_true, dtype=int)
-    df_err["y_proba"] = np.round(np.asarray(y_proba, dtype=float), 4)
-    df_err["y_pred"] = (df_err["y_proba"] >= threshold).astype(int)
+    # Порог сравнивается с неокруглённой вероятностью: при малых порогах (финалист
+    # HGB, threshold ~2.6e-05) округление до 4 знаков обнуляет часть предсказаний.
+    df_err["y_proba"] = np.round(proba, 6)
+    df_err["y_pred"] = (proba >= threshold).astype(int)
 
     fn_df = df_err[(df_err["y_true"] == 1) & (df_err["y_pred"] == 0)]
     fp_df = df_err[(df_err["y_true"] == 0) & (df_err["y_pred"] == 1)]
@@ -277,7 +280,7 @@ def analyze_prediction_errors(
     ]
 
     return {
-        "threshold": round(float(threshold), 4),
+        "threshold": float(threshold),
         "false_negatives_count": len(fn_df),
         "false_positives_count": len(fp_df),
         "fn_breakdown_by_failure_mode": fn_by_mode,

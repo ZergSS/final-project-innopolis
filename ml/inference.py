@@ -172,7 +172,7 @@ class InferenceService:
             ]
         )
 
-        features = np.asarray(self.transformer.transform(row_df), dtype=np.float32)
+        features = np.asarray(self.transformer.transform(row_df), dtype=np.float64)
         if self.backend == "sklearn":
             probability = float(self.model.predict_proba(features)[0, 1])
         else:
@@ -190,7 +190,7 @@ class InferenceService:
         )
 
         return {
-            "failure_probability": round(probability, 6),
+            "failure_probability": probability,
             "predicted_failure": int(is_failure),
             "risk_level": risk_level,
             "threshold": active_threshold,

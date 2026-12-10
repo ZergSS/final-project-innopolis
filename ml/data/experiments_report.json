@@ -2634,7 +2634,7 @@
       "test_positives": 68,
       "test_negatives": 1932
     },
-    "holdout_evaluation_count": 1,
+    "holdout_evaluation_count": 2,
     "holdout_used_for_model_selection": false,
     "plots": {
       "roc_curve": "/mnt/MyProjects/Projects/MyApp/final-project-innopolis/ml/data/finalist_evaluation/roc_curve.png",
@@ -2642,14 +2642,14 @@
       "confusion_matrix": "/mnt/MyProjects/Projects/MyApp/final-project-innopolis/ml/data/finalist_evaluation/confusion_matrix.png"
     },
     "error_analysis": {
-      "threshold": 0.0,
-      "false_negatives_count": 7,
-      "false_positives_count": 112,
+      "threshold": 2.562331158121566e-05,
+      "false_negatives_count": 6,
+      "false_positives_count": 133,
       "fn_breakdown_by_failure_mode": {
         "TWF": {
           "total_in_test": 10,
-          "missed_fn": 5,
-          "recall_by_mode": 0.5
+          "missed_fn": 4,
+          "recall_by_mode": 0.6
         },
         "HDF": {
           "total_in_test": 29,
@@ -2673,21 +2673,11 @@
         }
       },
       "fp_breakdown_by_machine_type": {
-        "L": 60,
-        "M": 34,
-        "H": 18
+        "L": 71,
+        "M": 39,
+        "H": 23
       },
       "hardest_missed_cases": [
-        {
-          "udi": 9175,
-          "type": "L",
-          "air_temperature_k": 297.8,
-          "process_temperature_k": 308.9,
-          "rotational_speed_rpm": 1871,
-          "torque_nm": 25.6,
-          "tool_wear_min": 200,
-          "y_proba": 0.0
-        },
         {
           "udi": 2672,
           "type": "M",
@@ -2699,24 +2689,34 @@
           "y_proba": 0.0
         },
         {
-          "udi": 2942,
-          "type": "M",
-          "air_temperature_k": 300.7,
+          "udi": 8507,
+          "type": "L",
+          "air_temperature_k": 298.4,
           "process_temperature_k": 309.6,
-          "rotational_speed_rpm": 1996,
-          "torque_nm": 19.8,
-          "tool_wear_min": 203,
+          "rotational_speed_rpm": 1710,
+          "torque_nm": 27.3,
+          "tool_wear_min": 163,
           "y_proba": 0.0
         },
         {
-          "udi": 9016,
+          "udi": 1997,
+          "type": "M",
+          "air_temperature_k": 298.4,
+          "process_temperature_k": 308.0,
+          "rotational_speed_rpm": 1416,
+          "torque_nm": 38.2,
+          "tool_wear_min": 198,
+          "y_proba": 1e-06
+        },
+        {
+          "udi": 9175,
           "type": "L",
-          "air_temperature_k": 297.2,
-          "process_temperature_k": 308.1,
-          "rotational_speed_rpm": 1431,
-          "torque_nm": 49.7,
-          "tool_wear_min": 210,
-          "y_proba": 0.0
+          "air_temperature_k": 297.8,
+          "process_temperature_k": 308.9,
+          "rotational_speed_rpm": 1871,
+          "torque_nm": 25.6,
+          "tool_wear_min": 200,
+          "y_proba": 2e-06
         },
         {
           "udi": 7850,
@@ -2726,7 +2726,7 @@
           "rotational_speed_rpm": 1374,
           "torque_nm": 47.9,
           "tool_wear_min": 222,
-          "y_proba": 0.0
+          "y_proba": 5e-06
         }
       ]
     }

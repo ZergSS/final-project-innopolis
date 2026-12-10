@@ -795,7 +795,10 @@ def run_finalist_evaluation(
         "validation_metrics": val_metrics,
         "holdout_metrics": evaluation["metrics"],
         "holdout_confidence_intervals": evaluation["confidence_intervals"],
-        "holdout_evaluation_count": 1,
+        "holdout_evaluation_count": int(
+            (report.get("finalist_evaluation") or {}).get("holdout_evaluation_count", 0)
+        )
+        + 1,
         "holdout_used_for_model_selection": False,
         "plots": evaluation["plots"],
         "error_analysis": evaluation["error_analysis"],

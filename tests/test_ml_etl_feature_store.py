@@ -257,6 +257,18 @@ def test_export_clean_csv_and_production_compatible_baseline_split(
     assert test_meta["udi"].tolist() == cleaned.iloc[expected_test_indices]["udi"].tolist()
 
 
+def test_error_analysis_uses_unrounded_probabilities_for_tiny_threshold() -> None:
+    """Разбор ошибок не теряет предсказания при пороге меньше 1e-4."""
+    meta = pd.DataFrame({"type": ["L", "M", "H"]})
+    y_true = np.array([1, 0, 0])
+    y_proba = np.array([1e-6, 3e-5, 1e-7])
+
+    report = analyze_prediction_errors(meta, y_true, y_proba, threshold=2.5e-5)
+
+    assert report["false_negatives_count"] == 1
+    assert report["false_positives_count"] == 1
+
+
 def test_business_threshold_and_error_analysis(
     synthetic_ai4i_csv: Path,
     trained_artifacts: dict[str, Any],
@@ -364,7 +376,7 @@ def test_sklearn_backend_serves_metadata_threshold(
     expected = float(
         model.predict_proba(builder.transform(test_meta.iloc[[0]]))[0, 1]
     )
-    assert prediction["failure_probability"] == pytest.approx(round(expected, 6), abs=1e-9)
+    assert prediction["failure_probability"] == pytest.approx(expected, abs=1e-12)
     assert prediction["predicted_failure"] == int(expected >= 0.4)
     assert prediction["model_version"] == "v2"
 
