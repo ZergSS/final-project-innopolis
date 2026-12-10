@@ -100,6 +100,9 @@ CV_FOLDS = 5
 # Требования задания (docs/01_requirements.md, BR-1 и BR-2).
 BR1_MIN_RECALL = 0.85
 BR2_MAX_FPR = 0.15
+# Бюджет FPR при выборе порога на validation: запас 5 п.п. к BR-2, чтобы сдвиг
+# распределения validation→test не выводил FPR фолда за требование 0.15.
+THRESHOLD_SELECTION_MAX_FPR = 0.10
 # Gate допуска модели: средний Recall и нижняя граница по фолдам на 25 фолдах.
 GATE_MIN_MEAN_RECALL = 0.85
 GATE_MIN_FOLD_RECALL = 0.80
@@ -353,7 +356,7 @@ def train_pipeline(
     weight_decay: float = 1e-4,
     patience: int = 12,
     fixed_business_threshold: float | None = None,
-    threshold_max_fpr: float = BR2_MAX_FPR,
+    threshold_max_fpr: float = THRESHOLD_SELECTION_MAX_FPR,
     seed: int = HOLDOUT_SEED,
 ) -> dict[str, Any]:
     """Полный цикл обучения, калибровки бизнес-порога, оценки и сохранения артефактов."""
@@ -394,7 +397,7 @@ def train_pipeline(
     X_test = np.asarray(transformer.transform(df_test), dtype=np.float32)
 
     # Выбор порога по бизнес-критерию на валидационной выборке.
-    # Бюджет FPR соответствует BR-2 (< 0.15); тестовая выборка не используется.
+    # Бюджет FPR 0.10 — запас 5 п.п. к BR-2 (< 0.15). Тест не используется.
     searched_threshold, val_threshold_metrics = select_business_threshold(
         y_val, val_proba, min_recall=0.85, max_fpr=threshold_max_fpr, target_threshold=0.70
     )
@@ -405,7 +408,7 @@ def train_pipeline(
         if fixed_business_threshold is not None
         else (
             f"Порог {searched_threshold} выбран на валидации как максимальный recall при "
-            f"FPR < {threshold_max_fpr} (BR-2), val recall="
+            f"FPR <= {threshold_max_fpr} (запас к требованию BR-2 < {BR2_MAX_FPR}), val recall="
             f"{val_threshold_metrics.get('recall')}, val FPR={val_threshold_metrics.get('fpr')}. "
             "Тестовая выборка для выбора порога не использовалась."
         )
@@ -715,7 +718,7 @@ def run_training_suite(
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     patience: int = 12,
-    threshold_max_fpr: float = BR2_MAX_FPR,
+    threshold_max_fpr: float = THRESHOLD_SELECTION_MAX_FPR,
 ) -> dict[str, Any]:
     """Запускает повторный 5-fold CV и публикует модель с фиксированным holdout."""
     if seed < 0:
@@ -770,8 +773,8 @@ def run_training_suite(
     )
     checkpoint_shippable = cv_summary["acceptance_gate"]["passed"]
     holdout_br = (
-        float(holdout_metadata["holdout_metrics"]["recall"]) >= BR1_MIN_RECALL
-        and float(holdout_metadata["holdout_metrics"]["fpr"]) < BR2_MAX_FPR
+        float(holdout_metadata["test_metrics"]["recall"]) >= BR1_MIN_RECALL
+        and float(holdout_metadata["test_metrics"]["fpr"]) < BR2_MAX_FPR
     )
     holdout_metadata["cross_validation"] = cv_summary
     holdout_metadata["br1_recall_established"] = holdout_br

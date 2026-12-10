@@ -14,90 +14,99 @@
   "dataset_rows": 10000,
   "dataset_manifest_sha256": "1dcd9c32543beb77921a24c18d79525e698c8b055e85b3320486b427e79f5b1f",
   "source_dataset_rows": 10000,
-  "trained_at": "2026-12-09T11:59:49.608568+00:00",
+  "trained_at": "2026-12-10T20:37:50.010929+00:00",
   "random_seed": 42,
   "pos_weight": 28.4931,
-  "threshold": 0.535,
+  "threshold": 0.54,
   "warning_ratio": 0.5,
-  "threshold_rationale": "Порог 0.535 выбран на валидации как максимальный recall при FPR < 0.1 (запас к лимиту BR-2 = 0.15), val recall=0.8519, val FPR=0.0996. Тестовая выборка для выбора порога не использовалась.",
-  "val_searched_threshold": 0.535,
+  "threshold_rationale": "Порог 0.54 выбран на валидации как максимальный recall при FPR <= 0.1 (запас к требованию BR-2 < 0.15), val recall=0.8519, val FPR=0.0977. Тестовая выборка для выбора порога не использовалась.",
+  "val_searched_threshold": 0.54,
   "val_threshold_metrics": {
-    "threshold": 0.535,
+    "threshold": 0.54,
     "recall": 0.8519,
-    "fpr": 0.0996,
-    "precision": 0.23,
-    "f1": 0.3622,
+    "fpr": 0.0977,
+    "precision": 0.2335,
+    "f1": 0.3665,
     "meets_br1": 1.0
   },
   "test_metrics": {
-    "threshold": 0.535,
-    "roc_auc": 0.9702,
-    "pr_auc": 0.659,
-    "recall": 0.8971,
-    "fpr": 0.0921,
-    "precision": 0.2552,
-    "f1": 0.3974,
-    "tn": 1754,
-    "fp": 178,
-    "fn": 7,
-    "tp": 61,
+    "threshold": 0.54,
+    "roc_auc": 0.9699,
+    "pr_auc": 0.6627,
+    "recall": 0.8824,
+    "fpr": 0.0859,
+    "precision": 0.2655,
+    "f1": 0.4082,
+    "tn": 1766,
+    "fp": 166,
+    "fn": 8,
+    "tp": 60,
     "meets_br1_recall": true,
     "meets_br2_fpr": true
   },
   "test_confidence_intervals": {
     "confidence_level": 0.95,
     "recall": {
-      "estimate": 0.8971,
-      "lower": 0.8024,
-      "upper": 0.9492,
+      "estimate": 0.8824,
+      "lower": 0.7847,
+      "upper": 0.9392,
       "method": "wilson"
     },
     "fpr": {
-      "estimate": 0.0921,
-      "lower": 0.08,
-      "upper": 0.1059,
+      "estimate": 0.0859,
+      "lower": 0.0742,
+      "upper": 0.0993,
       "method": "wilson"
     },
     "precision": {
-      "estimate": 0.2552,
-      "lower": 0.2041,
-      "upper": 0.3141,
+      "estimate": 0.2655,
+      "lower": 0.2122,
+      "upper": 0.3266,
       "method": "wilson"
     },
     "roc_auc": {
-      "estimate": 0.9702,
-      "lower": 0.9547,
-      "upper": 0.9823,
+      "estimate": 0.9699,
+      "lower": 0.9549,
+      "upper": 0.9829,
       "method": "bootstrap"
     },
     "pr_auc": {
-      "estimate": 0.659,
-      "lower": 0.5372,
-      "upper": 0.7622,
+      "estimate": 0.6627,
+      "lower": 0.5439,
+      "upper": 0.7633,
       "method": "bootstrap"
     },
     "test_positives": 68,
     "test_negatives": 1932
   },
-  "br1_recall_established": false,
-  "inference_latency_ms": 0.1609,
-  "checkpoint_shippable": false,
-  "meets_all_business_requirements": false,
-  "ship_criteria": {
-    "required_qualified_splits": 5,
-    "recall_ci_lower_min": 0.85,
-    "fpr_max": 0.1,
-    "passed": false
+  "br1_recall_established": true,
+  "inference_latency_ms": 0.0424,
+  "checkpoint_shippable": true,
+  "meets_all_business_requirements": true,
+  "acceptance_gate": {
+    "rule": "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; FPR каждого фолда < 0.15 (BR-1, BR-2)",
+    "criteria": {
+      "mean_recall_min": 0.85,
+      "fold_recall_min": 0.8,
+      "fold_fpr_max_exclusive": 0.15
+    },
+    "observed": {
+      "mean_recall": 0.8963,
+      "min_fold_recall": 0.8235,
+      "max_fold_fpr": 0.1165,
+      "br_compliant_folds": 21
+    },
+    "passed": true
   },
   "error_analysis": {
-    "threshold": 0.535,
-    "false_negatives_count": 7,
-    "false_positives_count": 178,
+    "threshold": 0.54,
+    "false_negatives_count": 8,
+    "false_positives_count": 166,
     "fn_breakdown_by_failure_mode": {
       "TWF": {
         "total_in_test": 10,
-        "missed_fn": 5,
-        "recall_by_mode": 0.5
+        "missed_fn": 6,
+        "recall_by_mode": 0.4
       },
       "HDF": {
         "total_in_test": 29,
@@ -121,9 +130,9 @@
       }
     },
     "fp_breakdown_by_machine_type": {
-      "L": 117,
-      "M": 50,
-      "H": 11
+      "L": 126,
+      "M": 36,
+      "H": 4
     },
     "hardest_missed_cases": [
       {
@@ -134,7 +143,7 @@
         "rotational_speed_rpm": 1710,
         "torque_nm": 27.3,
         "tool_wear_min": 163,
-        "y_proba": 0.0938
+        "y_proba": 0.1122
       },
       {
         "udi": 7885,
@@ -144,7 +153,7 @@
         "rotational_speed_rpm": 1465,
         "torque_nm": 59.1,
         "tool_wear_min": 91,
-        "y_proba": 0.2505
+        "y_proba": 0.154
       },
       {
         "udi": 7088,
@@ -154,17 +163,7 @@
         "rotational_speed_rpm": 1648,
         "torque_nm": 30.5,
         "tool_wear_min": 217,
-        "y_proba": 0.2945
-      },
-      {
-        "udi": 1997,
-        "type": "M",
-        "air_temperature_k": 298.4,
-        "process_temperature_k": 308.0,
-        "rotational_speed_rpm": 1416,
-        "torque_nm": 38.2,
-        "tool_wear_min": 198,
-        "y_proba": 0.3475
+        "y_proba": 0.271
       },
       {
         "udi": 3696,
@@ -174,7 +173,17 @@
         "rotational_speed_rpm": 1530,
         "torque_nm": 37.3,
         "tool_wear_min": 207,
-        "y_proba": 0.4074
+        "y_proba": 0.3385
+      },
+      {
+        "udi": 1997,
+        "type": "M",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 308.0,
+        "rotational_speed_rpm": 1416,
+        "torque_nm": 38.2,
+        "tool_wear_min": 198,
+        "y_proba": 0.3531
       }
     ]
   },
@@ -188,7 +197,7 @@
     }
   },
   "cross_validation": {
-    "dataset_fingerprint": "f47d6868588b5465017d2ddc3e913069ff91036235316133660b722086bfd420",
+    "dataset_fingerprint": "60dcf7be2aad50a4fd1812452e8bf3e7e9d48e9b962a65832d88976df78713e4",
     "seed_results": [
       0,
       1,
@@ -208,25 +217,34 @@
     },
     "metrics": {
       "pr_auc": {
-        "mean": 0.6914,
-        "std": 0.027
+        "mean": 0.6969,
+        "std": 0.0227
       },
       "recall": {
-        "mean": 0.8962,
-        "std": 0.0087,
+        "mean": 0.8963,
+        "std": 0.0091,
         "min": 0.8235
       },
       "fpr": {
         "mean": 0.0997,
-        "std": 0.0029
+        "std": 0.0027
       }
     },
-    "ship_qualified_splits": 2,
-    "ship_criteria": {
-      "required_qualified_splits": 5,
-      "recall_ci_lower_min": 0.85,
-      "fpr_max": 0.1,
-      "passed": false
+    "br_compliant_folds": 21,
+    "acceptance_gate": {
+      "rule": "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; FPR каждого фолда < 0.15 (BR-1, BR-2)",
+      "criteria": {
+        "mean_recall_min": 0.85,
+        "fold_recall_min": 0.8,
+        "fold_fpr_max_exclusive": 0.15
+      },
+      "observed": {
+        "mean_recall": 0.8963,
+        "min_fold_recall": 0.8235,
+        "max_fold_fpr": 0.1165,
+        "br_compliant_folds": 21
+      },
+      "passed": true
     }
   }
 }

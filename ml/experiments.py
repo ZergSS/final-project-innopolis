@@ -54,7 +54,9 @@ TABNET_FIT_PARAMS: dict[str, int | bool] = {
 TUNABLE_ALGORITHMS = ("RandomForest", "LightGBM", "HistGradientBoosting")
 TUNING_FOLDS = 5
 DEFAULT_OPTUNA_TRIALS = 50
-VALIDATION_MAX_FPR = 0.15
+# Бюджет FPR при выборе порога на внутренней валидации: запас 5 п.п. к BR-2 (< 0.15),
+# чтобы сдвиг распределения validation→test не выводил FPR фолда за требование.
+VALIDATION_MAX_FPR = 0.10
 GATE_SEEDS = (42, 43, 44, 45, 46)
 
 
@@ -776,8 +778,8 @@ def run_finalist_evaluation(
         "best_params": winner["best_params"],
         "selection_rule": report["tuning_protocol"]["winner_rule"],
         "threshold_rule": (
-            "maximum validation Recall subject to FPR < 0.15 (BR-2); ties choose the "
-            "higher threshold"
+            "maximum validation Recall subject to FPR <= 0.10 (запас 5 п.п. к BR-2 < 0.15); "
+            "ties choose the higher threshold"
         ),
         "threshold": threshold,
         "validation_metrics": val_metrics,
@@ -864,8 +866,8 @@ def run_finalist_gate(
         "folds_per_seed": 5,
         "outer_test_fold_count": len(fold_results),
         "threshold_rule": (
-            "maximum inner-validation Recall subject to FPR < 0.15 (BR-2); "
-            "ties choose higher threshold"
+            "maximum inner-validation Recall subject to FPR <= 0.10 "
+            "(запас 5 п.п. к BR-2 < 0.15); ties choose higher threshold"
         ),
         "criteria": {
             "mean_recall_min": 0.85,
