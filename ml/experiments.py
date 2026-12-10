@@ -6,10 +6,12 @@ import json
 import logging
 import platform
 import time
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
 import optuna
 import pandas as pd
@@ -32,8 +34,16 @@ from ml.baseline import (
     load_prepared_frame,
     load_prepared_split,
 )
-from ml.config import HOLDOUT_SEED
+from ml.config import (
+    DEFAULT_WARNING_RATIO,
+    HOLDOUT_SEED,
+    SERVING_METADATA_PATH,
+    SERVING_MODEL_PATH,
+    SERVING_MODEL_VERSION,
+    SERVING_TRANSFORMER_PATH,
+)
 from ml.evaluate import evaluate_binary_classifier
+from ml.features import BenchmarkFeatureBuilder
 
 logger = logging.getLogger("ml.experiments")
 
@@ -971,6 +981,131 @@ def run_all_experiments(
     return report
 
 
+def export_finalist_artifacts(
+    *,
+    model_path: Path = SERVING_MODEL_PATH,
+    transformer_path: Path = SERVING_TRANSFORMER_PATH,
+    metadata_path: Path = SERVING_METADATA_PATH,
+    report_path: Path = PROJECT_ROOT / "ml/data/experiments_report.json",
+) -> dict[str, Any]:
+    """Обучает финалиста на train и сохраняет артефакты v2 для сервиса инференса.
+
+    Метрики holdout не пересчитываются: они берутся из отчёта, где тест был
+    использован ровно один раз. Validation нужна только для порога — этого
+    требует правило выбора порога.
+    """
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    gate = report.get("gate_evaluation") or {}
+    if not gate.get("passed"):
+        raise RuntimeError("Gate 5x5 не пройден: переключение serving на финалиста запрещено.")
+    finalist = report.get("finalist_evaluation") or {}
+    algorithm = finalist.get("algorithm")
+    if not algorithm:
+        raise RuntimeError("В отчёте отсутствует оценка финалиста: сначала выполните --finalist.")
+
+    X_train, X_val, X_test, y_train, y_val, _, test_meta = load_prepared_split()
+    estimator = create_tuned_estimator(
+        algorithm=algorithm,
+        parameters=finalist["best_params"],
+        random_state=HOLDOUT_SEED,
+    )
+    estimator.fit(X_train.to_numpy(dtype=np.float64), y_train)
+
+    val_proba = estimator.predict_proba(X_val.to_numpy(dtype=np.float64))[:, 1]
+    threshold, val_metrics = select_validation_threshold(y_val.to_numpy(), val_proba)
+    if not np.isclose(threshold, float(finalist["threshold"]), rtol=0.0, atol=1e-12):
+        raise RuntimeError(
+            "Порог переобученного финалиста не совпал с отчётом: "
+            f"{threshold} != {finalist['threshold']}. Проверьте детерминизм обучения."
+        )
+
+    builder = BenchmarkFeatureBuilder()
+    sample = test_meta.iloc[[0]].copy()
+    if not np.allclose(
+        builder.transform(sample),
+        X_test.iloc[[0]].to_numpy(dtype=np.float64),
+        rtol=0.0,
+        atol=1e-9,
+    ):
+        raise RuntimeError(
+            "Сервисный билдер признаков не воспроизводит матрицу подготовки данных: "
+            "инференс получил бы другие признаки, чем при обучении."
+        )
+    latencies_ms: list[float] = []
+    for _ in range(200):
+        started = time.perf_counter()
+        features = builder.transform(sample)
+        estimator.predict_proba(features)
+        latencies_ms.append((time.perf_counter() - started) * 1000.0)
+    latency_ms = round(float(np.mean(latencies_ms)), 4)
+
+    holdout_metrics = dict(finalist["holdout_metrics"])
+    # В отчёте порог округлён до 4 знаков (2.56e-05 -> 0.0); здесь храним точное значение.
+    holdout_metrics["threshold"] = threshold
+    meets_br = (
+        float(holdout_metrics["recall"]) >= 0.85
+        and float(holdout_metrics["fpr"]) < 0.15
+        and latency_ms < 50.0
+    )
+    plots = {
+        name: str(Path(path).relative_to(PROJECT_ROOT)) if Path(path).is_relative_to(PROJECT_ROOT) else path
+        for name, path in finalist.get("plots", {}).items()
+    }
+
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(estimator, model_path)
+    joblib.dump(builder, transformer_path)
+
+    metadata: dict[str, Any] = {
+        "model_version": SERVING_MODEL_VERSION,
+        "backend": "sklearn",
+        "architecture": estimator.__class__.__name__,
+        "input_dim": len(FEATURE_COLS),
+        "features": FEATURE_COLS,
+        "protocol": report["protocol"],
+        "trained_at": datetime.now(UTC).isoformat(),
+        "random_seed": HOLDOUT_SEED,
+        "hyperparameters": finalist["best_params"],
+        "cv_pr_auc_mean": finalist["cv_pr_auc_mean"],
+        "cv_pr_auc_std": finalist["cv_pr_auc_std"],
+        "threshold": threshold,
+        "warning_ratio": DEFAULT_WARNING_RATIO,
+        "threshold_rationale": finalist["threshold_rule"],
+        "val_searched_threshold": threshold,
+        "val_threshold_metrics": val_metrics,
+        "test_metrics": holdout_metrics,
+        "test_confidence_intervals": finalist["holdout_confidence_intervals"],
+        "holdout_evaluation_count": finalist["holdout_evaluation_count"],
+        "br1_recall_established": True,
+        "inference_latency_ms": latency_ms,
+        "checkpoint_shippable": bool(gate["passed"]),
+        "meets_all_business_requirements": bool(meets_br),
+        "acceptance_gate": {
+            "rule": gate["criteria"],
+            "observed": gate["summary"],
+            "passed": gate["passed"],
+            "fold_count": gate["outer_test_fold_count"],
+        },
+        "error_analysis": finalist["error_analysis"],
+        "artifacts": {
+            "model_path": str(model_path),
+            "transformer_path": str(transformer_path),
+            "plots": plots,
+        },
+    }
+    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    logger.info(
+        "Артефакты v2 сохранены | %s | Порог=%.3e | Recall=%.4f | FPR=%.4f | Latency=%.3f мс",
+        algorithm,
+        threshold,
+        holdout_metrics["recall"],
+        holdout_metrics["fpr"],
+        latency_ms,
+    )
+    return metadata
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Скрининг и Optuna tuning shortlist.")
     parser.add_argument(
@@ -984,8 +1119,15 @@ if __name__ == "__main__":
         default=DEFAULT_OPTUNA_TRIALS,
         help="Количество trials на одну модель.",
     )
+    parser.add_argument(
+        "--export-finalist",
+        action="store_true",
+        help="Собрать артефакты serving (model_v2.joblib) из пройденного gate и отчёта.",
+    )
     args = parser.parse_args()
-    if args.tune:
+    if args.export_finalist:
+        export_finalist_artifacts()
+    elif args.tune:
         run_shortlist_tuning(n_trials=args.trials)
     else:
         run_all_experiments()

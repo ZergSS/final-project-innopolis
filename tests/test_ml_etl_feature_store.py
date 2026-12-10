@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.ensemble import HistGradientBoostingClassifier
 
 from etl.clean import clean_dataframe, export_clean_csv, run_clean_pipeline
 from etl.feature_pipeline import build_features_df
@@ -38,6 +40,7 @@ from ml.experiments import (
     select_tuning_winner,
     select_validation_threshold,
 )
+from ml.features import BenchmarkFeatureBuilder
 from ml.inference import InferenceService
 from ml.train import (
     _aggregate_cv_results,
@@ -308,6 +311,62 @@ def test_business_threshold_and_error_analysis(
     err_analysis = analyze_prediction_errors(test_meta, y_test.to_numpy(), probas, threshold=0.70)
     assert "fn_breakdown_by_failure_mode" in err_analysis
     assert "TWF" in err_analysis["fn_breakdown_by_failure_mode"]
+
+
+def test_sklearn_backend_serves_metadata_threshold(
+    synthetic_ai4i_csv: Path,
+    tmp_path: Path,
+) -> None:
+    """Сервис обслуживает sklearn-артефакты v2 и применяет порог из metadata."""
+    X_train, _, _, y_train, _, _, test_meta = load_prepared_split(
+        csv_path=synthetic_ai4i_csv
+    )
+    builder = BenchmarkFeatureBuilder()
+    model = HistGradientBoostingClassifier(random_state=42, max_iter=60)
+    model.fit(X_train.to_numpy(dtype=np.float64), y_train)
+
+    model_path = tmp_path / "model_v2.joblib"
+    transformer_path = tmp_path / "transformer_v2.joblib"
+    metadata_path = tmp_path / "metadata_v2.json"
+    joblib.dump(model, model_path)
+    joblib.dump(builder, transformer_path)
+    metadata_path.write_text(
+        json.dumps(
+            {
+                "model_version": "v2",
+                "backend": "sklearn",
+                "threshold": 0.4,
+                "warning_ratio": 0.5,
+                "input_dim": len(FEATURE_COLS),
+                "features": FEATURE_COLS,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    service = InferenceService(
+        model_path=model_path,
+        transformer_path=transformer_path,
+        metadata_path=metadata_path,
+    )
+    assert service.backend == "sklearn"
+    assert service.threshold == pytest.approx(0.4)
+
+    row = test_meta.iloc[0]
+    prediction = service.predict_single(
+        machine_type=row["type"],
+        air_temperature_k=row["air_temperature_k"],
+        process_temperature_k=row["process_temperature_k"],
+        rotational_speed_rpm=int(row["rotational_speed_rpm"]),
+        torque_nm=row["torque_nm"],
+        tool_wear_min=int(row["tool_wear_min"]),
+    )
+    expected = float(
+        model.predict_proba(builder.transform(test_meta.iloc[[0]]))[0, 1]
+    )
+    assert prediction["failure_probability"] == pytest.approx(round(expected, 6), abs=1e-9)
+    assert prediction["predicted_failure"] == int(expected >= 0.4)
+    assert prediction["model_version"] == "v2"
 
 
 def test_baselines_and_experiments_pipeline(

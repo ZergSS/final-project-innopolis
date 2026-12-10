@@ -39,9 +39,9 @@ class Settings(BaseSettings):
     kafka_enabled: bool = True
 
     # Пути к версионированным артефактам модели
-    model_path: Path = Path("ml/models/model_v1.pt")
-    transformer_path: Path = Path("ml/models/transformer_v1.joblib")
-    metadata_path: Path = Path("ml/models/metadata_v1.json")
+    model_path: Path = Path("ml/models/model_v2.joblib")
+    transformer_path: Path = Path("ml/models/transformer_v2.joblib")
+    metadata_path: Path = Path("ml/models/metadata_v2.json")
 
 
 @lru_cache
