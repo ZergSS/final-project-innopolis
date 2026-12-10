@@ -42,7 +42,7 @@
 | Градиентный бустинг | `LGBMClassifier` |
 | Ядерный метод | `SVC(kernel="rbf", probability=True)` |
 | Нейросеть табличных данных | `TabNetClassifier` |
-| Полносвязная сеть | `MLP` (PyTorch, те же гиперпараметры, что в `ml/train.py`) |
+| Полносвязная сеть | `MLPClassifier` (скрытые слои 64–32, alpha 1e-4, Adam) |
 
 ### 2.3 Скрининг
 
