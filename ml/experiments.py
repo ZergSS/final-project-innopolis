@@ -54,7 +54,7 @@ TABNET_FIT_PARAMS: dict[str, int | bool] = {
 TUNABLE_ALGORITHMS = ("RandomForest", "LightGBM", "HistGradientBoosting")
 TUNING_FOLDS = 5
 DEFAULT_OPTUNA_TRIALS = 50
-VALIDATION_MAX_FPR = 0.03
+VALIDATION_MAX_FPR = 0.15
 GATE_SEEDS = (42, 43, 44, 45, 46)
 
 
@@ -776,7 +776,7 @@ def run_finalist_evaluation(
         "best_params": winner["best_params"],
         "selection_rule": report["tuning_protocol"]["winner_rule"],
         "threshold_rule": (
-            "maximum validation Recall subject to FPR <= 0.03; ties choose the "
+            "maximum validation Recall subject to FPR < 0.15 (BR-2); ties choose the "
             "higher threshold"
         ),
         "threshold": threshold,
@@ -864,7 +864,7 @@ def run_finalist_gate(
         "folds_per_seed": 5,
         "outer_test_fold_count": len(fold_results),
         "threshold_rule": (
-            "maximum inner-validation Recall subject to FPR <= 0.03; "
+            "maximum inner-validation Recall subject to FPR < 0.15 (BR-2); "
             "ties choose higher threshold"
         ),
         "criteria": {

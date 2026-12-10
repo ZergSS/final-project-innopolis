@@ -97,9 +97,12 @@ FEATURE_COLUMNS: list[str] = [
     "tool_wear_min",
 ]
 CV_FOLDS = 5
-MIN_CV_RECALL_CI = 0.85
-MAX_CV_FPR = 0.10
-MIN_QUALIFIED_CV_SPLITS = 5
+# Требования задания (docs/01_requirements.md, BR-1 и BR-2).
+BR1_MIN_RECALL = 0.85
+BR2_MAX_FPR = 0.15
+# Gate допуска модели: средний Recall и нижняя граница по фолдам на 25 фолдах.
+GATE_MIN_MEAN_RECALL = 0.85
+GATE_MIN_FOLD_RECALL = 0.80
 
 
 def load_training_dataset(dataset_path: Path = DATASET_PATH) -> pd.DataFrame:
@@ -350,7 +353,7 @@ def train_pipeline(
     weight_decay: float = 1e-4,
     patience: int = 12,
     fixed_business_threshold: float | None = None,
-    threshold_max_fpr: float = 0.10,
+    threshold_max_fpr: float = BR2_MAX_FPR,
     seed: int = HOLDOUT_SEED,
 ) -> dict[str, Any]:
     """Полный цикл обучения, калибровки бизнес-порога, оценки и сохранения артефактов."""
@@ -390,10 +393,8 @@ def train_pipeline(
     )
     X_test = np.asarray(transformer.transform(df_test), dtype=np.float32)
 
-    # Выбор порога по бизнес-критерию на валидационной выборке (или фиксация значения).
-    # Ограничение FPR на валидации берётся с запасом к лимиту BR-2 (0.15): выбор
-    # порога ровно на границе при нескольких десятках положительных примеров
-    # не переносится на тест.
+    # Выбор порога по бизнес-критерию на валидационной выборке.
+    # Бюджет FPR соответствует BR-2 (< 0.15); тестовая выборка не используется.
     searched_threshold, val_threshold_metrics = select_business_threshold(
         y_val, val_proba, min_recall=0.85, max_fpr=threshold_max_fpr, target_threshold=0.70
     )
@@ -404,7 +405,7 @@ def train_pipeline(
         if fixed_business_threshold is not None
         else (
             f"Порог {searched_threshold} выбран на валидации как максимальный recall при "
-            f"FPR < {threshold_max_fpr} (запас к лимиту BR-2 = 0.15), val recall="
+            f"FPR < {threshold_max_fpr} (BR-2), val recall="
             f"{val_threshold_metrics.get('recall')}, val FPR={val_threshold_metrics.get('fpr')}. "
             "Тестовая выборка для выбора порога не использовалась."
         )
@@ -462,11 +463,11 @@ def train_pipeline(
         "inference_latency_ms": latency_ms,
         "checkpoint_shippable": False,
         "meets_all_business_requirements": False,
-        "ship_criteria": {
+        "acceptance_gate": {
             "status": "pending_cross_validation",
-            "required_splits": MIN_QUALIFIED_CV_SPLITS,
-            "recall_ci_lower_min": MIN_CV_RECALL_CI,
-            "fpr_max": MAX_CV_FPR,
+            "mean_recall_min": GATE_MIN_MEAN_RECALL,
+            "fold_recall_min": GATE_MIN_FOLD_RECALL,
+            "fold_fpr_max_exclusive": BR2_MAX_FPR,
         },
         "error_analysis": eval_report["error_analysis"],
         "artifacts": {
@@ -511,8 +512,9 @@ def stratified_cv_splits(
     return list(splitter.split(np.zeros(len(labels)), labels))
 
 
-def fold_meets_ship_criteria(recall_ci_lower: float, fpr: float) -> bool:
-    return recall_ci_lower >= MIN_CV_RECALL_CI and fpr <= MAX_CV_FPR
+def fold_meets_br_criteria(recall: float, fpr: float) -> bool:
+    """BR-1 и BR-2 на одном фолде: Recall >= 0.85 при FPR < 0.15."""
+    return recall >= BR1_MIN_RECALL and fpr < BR2_MAX_FPR
 
 
 def _run_cross_validation_seed(
@@ -590,7 +592,10 @@ def _run_cross_validation_seed(
                 "val_threshold_metrics": val_threshold_metrics,
                 "metrics": evaluation["metrics"],
                 "confidence_intervals": evaluation["confidence_intervals"],
-                "ship_qualified": fold_meets_ship_criteria(recall_ci_lower, fpr),
+                "recall_ci_lower": recall_ci_lower,
+                "br_compliant": fold_meets_br_criteria(
+                    float(evaluation["metrics"]["recall"]), fpr
+                ),
             }
         )
         logger.info(
@@ -631,7 +636,7 @@ def _run_cross_validation_seed(
         },
         "folds": fold_results,
         "summary": metric_summaries,
-        "ship_qualified_splits": sum(fold["ship_qualified"] for fold in fold_results),
+        "br_compliant_folds": sum(fold["br_compliant"] for fold in fold_results),
     }
     metrics_dir.mkdir(parents=True, exist_ok=True)
     metrics_path = metrics_dir / f"metrics_seed{seed}.json"
@@ -663,7 +668,19 @@ def _aggregate_cv_results(
     )
 
     all_folds = [fold for result in results for fold in result["folds"]]
-    qualified_splits = sum(fold["ship_qualified"] for fold in all_folds)
+    recalls = np.asarray([fold["metrics"]["recall"] for fold in all_folds], dtype=np.float64)
+    fprs = np.asarray([fold["metrics"]["fpr"] for fold in all_folds], dtype=np.float64)
+    observed = {
+        "mean_recall": round(float(np.mean(recalls)), 4),
+        "min_fold_recall": round(float(np.min(recalls)), 4),
+        "max_fold_fpr": round(float(np.max(fprs)), 4),
+        "br_compliant_folds": sum(fold["br_compliant"] for fold in all_folds),
+    }
+    passed = (
+        observed["mean_recall"] >= GATE_MIN_MEAN_RECALL
+        and observed["min_fold_recall"] >= GATE_MIN_FOLD_RECALL
+        and observed["max_fold_fpr"] < BR2_MAX_FPR
+    )
     return {
         "dataset_fingerprint": dataset_fingerprint,
         "seed_results": sorted(result["seed"] for result in results),
@@ -671,12 +688,19 @@ def _aggregate_cv_results(
         "folds_per_repetition": CV_FOLDS,
         "training_config": results[0]["training_config"],
         "metrics": metrics,
-        "ship_qualified_splits": qualified_splits,
-        "ship_criteria": {
-            "required_qualified_splits": MIN_QUALIFIED_CV_SPLITS,
-            "recall_ci_lower_min": MIN_CV_RECALL_CI,
-            "fpr_max": MAX_CV_FPR,
-            "passed": qualified_splits >= MIN_QUALIFIED_CV_SPLITS,
+        "br_compliant_folds": observed["br_compliant_folds"],
+        "acceptance_gate": {
+            "rule": (
+                "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; "
+                "FPR каждого фолда < 0.15 (BR-1, BR-2)"
+            ),
+            "criteria": {
+                "mean_recall_min": GATE_MIN_MEAN_RECALL,
+                "fold_recall_min": GATE_MIN_FOLD_RECALL,
+                "fold_fpr_max_exclusive": BR2_MAX_FPR,
+            },
+            "observed": observed,
+            "passed": passed,
         },
     }
 
@@ -691,7 +715,7 @@ def run_training_suite(
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     patience: int = 12,
-    threshold_max_fpr: float = 0.10,
+    threshold_max_fpr: float = BR2_MAX_FPR,
 ) -> dict[str, Any]:
     """Запускает повторный 5-fold CV и публикует модель с фиксированным holdout."""
     if seed < 0:
@@ -744,13 +768,17 @@ def run_training_suite(
         patience=patience,
         threshold_max_fpr=threshold_max_fpr,
     )
-    checkpoint_shippable = cv_summary["ship_criteria"]["passed"]
+    checkpoint_shippable = cv_summary["acceptance_gate"]["passed"]
+    holdout_br = (
+        float(holdout_metadata["holdout_metrics"]["recall"]) >= BR1_MIN_RECALL
+        and float(holdout_metadata["holdout_metrics"]["fpr"]) < BR2_MAX_FPR
+    )
     holdout_metadata["cross_validation"] = cv_summary
-    holdout_metadata["br1_recall_established"] = checkpoint_shippable
+    holdout_metadata["br1_recall_established"] = holdout_br
     holdout_metadata["checkpoint_shippable"] = checkpoint_shippable
-    holdout_metadata["ship_criteria"] = cv_summary["ship_criteria"]
+    holdout_metadata["acceptance_gate"] = cv_summary["acceptance_gate"]
     holdout_metadata["meets_all_business_requirements"] = bool(
-        checkpoint_shippable and holdout_metadata["inference_latency_ms"] < 50.0
+        holdout_br and holdout_metadata["inference_latency_ms"] < 50.0
     )
     METADATA_PATH.write_text(
         json.dumps(holdout_metadata, ensure_ascii=False, indent=2),

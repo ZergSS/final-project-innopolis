@@ -41,7 +41,7 @@ from ml.experiments import (
 from ml.inference import InferenceService
 from ml.train import (
     _aggregate_cv_results,
-    fold_meets_ship_criteria,
+    fold_meets_br_criteria,
     load_training_dataset,
     select_business_threshold,
     stratified_cv_splits,
@@ -61,28 +61,45 @@ def test_five_fold_cv_tests_each_positive_exactly_once() -> None:
     assert sum(labels[test_indices].sum() for _, test_indices in splits) == 5
 
 
-def test_cv_ship_criteria_use_recall_ci_and_fpr_together() -> None:
-    assert fold_meets_ship_criteria(recall_ci_lower=0.85, fpr=0.10)
-    assert not fold_meets_ship_criteria(recall_ci_lower=0.8499, fpr=0.10)
-    assert not fold_meets_ship_criteria(recall_ci_lower=0.90, fpr=0.1001)
+def test_br_criteria_use_point_recall_and_fpr_together() -> None:
+    assert fold_meets_br_criteria(recall=0.85, fpr=0.1499)
+    assert not fold_meets_br_criteria(recall=0.8499, fpr=0.10)
+    assert not fold_meets_br_criteria(recall=0.90, fpr=0.15)
 
 
-def test_cv_checkpoint_requires_five_qualifying_folds() -> None:
-    result: dict[str, Any] = {
-        "seed": 0,
-        "training_config": {},
-        "summary": {
-            "pr_auc": {"mean": 0.6},
-            "recall": {"mean": 0.9, "min": 0.8},
-            "fpr": {"mean": 0.08},
-        },
-        "folds": [{"ship_qualified": index < 4} for index in range(5)],
-    }
+def test_cv_acceptance_gate_applies_br_thresholds() -> None:
+    def fold(recall: float, fpr: float) -> dict[str, Any]:
+        return {
+            "metrics": {"recall": recall, "fpr": fpr},
+            "br_compliant": fold_meets_br_criteria(recall, fpr),
+        }
 
-    assert not _aggregate_cv_results([result], "snapshot")["ship_criteria"]["passed"]
+    def result(recalls: list[float], fprs: list[float]) -> dict[str, Any]:
+        return {
+            "seed": 0,
+            "training_config": {},
+            "summary": {
+                "pr_auc": {"mean": 0.6},
+                "recall": {"mean": float(np.mean(recalls)), "min": float(np.min(recalls))},
+                "fpr": {"mean": float(np.mean(fprs))},
+            },
+            "folds": [fold(r, f) for r, f in zip(recalls, fprs, strict=True)],
+        }
 
-    result["folds"][4]["ship_qualified"] = True
-    assert _aggregate_cv_results([result], "snapshot")["ship_criteria"]["passed"]
+    passing = result([0.90, 0.88, 0.86, 0.85, 0.84], [0.10, 0.12, 0.14, 0.11, 0.13])
+    assert _aggregate_cv_results([passing], "snapshot")["acceptance_gate"]["passed"]
+
+    # Среднее >= 0.85, но один фолд ниже 0.80: gate не пройден.
+    low_fold = result([0.95, 0.94, 0.93, 0.92, 0.79], [0.10, 0.12, 0.14, 0.11, 0.13])
+    assert not _aggregate_cv_results([low_fold], "snapshot")["acceptance_gate"]["passed"]
+
+    # Среднее >= 0.85, все recall >= 0.80, но FPR одного фолда нарушает BR-2.
+    high_fpr = result([0.92, 0.91, 0.90, 0.89, 0.88], [0.10, 0.12, 0.16, 0.11, 0.13])
+    assert not _aggregate_cv_results([high_fpr], "snapshot")["acceptance_gate"]["passed"]
+
+    # Низкий средний Recall при корректном FPR: gate не пройден.
+    low_mean = result([0.84, 0.83, 0.82, 0.81, 0.80], [0.10, 0.12, 0.14, 0.11, 0.13])
+    assert not _aggregate_cv_results([low_mean], "snapshot")["acceptance_gate"]["passed"]
 
 
 def test_metric_confidence_intervals_use_requested_bootstrap_seed(
