@@ -1,0 +1,162 @@
+{
+  "model_version": "v1",
+  "threshold": 0.54,
+  "threshold_rule": "Порог 0.54 выбран на валидации как максимальный recall при FPR <= 0.1 (запас к требованию BR-2 < 0.15), val recall=0.8519, val FPR=0.0977. Тестовая выборка для выбора порога не использовалась.",
+  "validation": {
+    "threshold": 0.54,
+    "recall": 0.8519,
+    "fpr": 0.0977,
+    "precision": 0.2335,
+    "f1": 0.3665,
+    "meets_br1": 1.0
+  },
+  "holdout": {
+    "threshold": 0.54,
+    "roc_auc": 0.9699,
+    "pr_auc": 0.6627,
+    "recall": 0.8824,
+    "fpr": 0.0859,
+    "precision": 0.2655,
+    "f1": 0.4082,
+    "tn": 1766,
+    "fp": 166,
+    "fn": 8,
+    "tp": 60,
+    "meets_br1_recall": true,
+    "meets_br2_fpr": true
+  },
+  "holdout_ci": {
+    "confidence_level": 0.95,
+    "recall": {
+      "estimate": 0.8824,
+      "lower": 0.7847,
+      "upper": 0.9392,
+      "method": "wilson"
+    },
+    "fpr": {
+      "estimate": 0.0859,
+      "lower": 0.0742,
+      "upper": 0.0993,
+      "method": "wilson"
+    },
+    "precision": {
+      "estimate": 0.2655,
+      "lower": 0.2122,
+      "upper": 0.3266,
+      "method": "wilson"
+    },
+    "roc_auc": {
+      "estimate": 0.9699,
+      "lower": 0.9549,
+      "upper": 0.9829,
+      "method": "bootstrap"
+    },
+    "pr_auc": {
+      "estimate": 0.6627,
+      "lower": 0.5439,
+      "upper": 0.7633,
+      "method": "bootstrap"
+    },
+    "test_positives": 68,
+    "test_negatives": 1932
+  },
+  "error_analysis": {
+    "threshold": 0.54,
+    "false_negatives_count": 8,
+    "false_positives_count": 166,
+    "fn_breakdown_by_failure_mode": {
+      "TWF": {
+        "total_in_test": 10,
+        "missed_fn": 6,
+        "recall_by_mode": 0.4
+      },
+      "HDF": {
+        "total_in_test": 29,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      },
+      "PWF": {
+        "total_in_test": 13,
+        "missed_fn": 1,
+        "recall_by_mode": 0.9231
+      },
+      "OSF": {
+        "total_in_test": 16,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      },
+      "RNF": {
+        "total_in_test": 4,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      }
+    },
+    "fp_breakdown_by_machine_type": {
+      "L": 126,
+      "M": 36,
+      "H": 4
+    },
+    "hardest_missed_cases": [
+      {
+        "udi": 8507,
+        "type": "L",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 309.6,
+        "rotational_speed_rpm": 1710,
+        "torque_nm": 27.3,
+        "tool_wear_min": 163,
+        "y_proba": 0.1122
+      },
+      {
+        "udi": 7885,
+        "type": "L",
+        "air_temperature_k": 300.8,
+        "process_temperature_k": 312.4,
+        "rotational_speed_rpm": 1465,
+        "torque_nm": 59.1,
+        "tool_wear_min": 91,
+        "y_proba": 0.154
+      },
+      {
+        "udi": 7088,
+        "type": "L",
+        "air_temperature_k": 300.6,
+        "process_temperature_k": 310.3,
+        "rotational_speed_rpm": 1648,
+        "torque_nm": 30.5,
+        "tool_wear_min": 217,
+        "y_proba": 0.271
+      },
+      {
+        "udi": 3696,
+        "type": "L",
+        "air_temperature_k": 302.2,
+        "process_temperature_k": 311.3,
+        "rotational_speed_rpm": 1530,
+        "torque_nm": 37.3,
+        "tool_wear_min": 207,
+        "y_proba": 0.3385
+      },
+      {
+        "udi": 1997,
+        "type": "M",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 308.0,
+        "rotational_speed_rpm": 1416,
+        "torque_nm": 38.2,
+        "tool_wear_min": 198,
+        "y_proba": 0.3531
+      }
+    ]
+  },
+  "latency_ms": {
+    "mean": 1.7384,
+    "p95": 2.1504,
+    "br3_limit": 50
+  },
+  "checks": {
+    "br1_recall": true,
+    "br2_fpr": true,
+    "br3_latency": true
+  }
+}
