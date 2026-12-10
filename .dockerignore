@@ -1,0 +1,34 @@
+# VCS и локальное окружение
+.git
+.gitignore
+.venv
+.python-version
+.mlai
+.vscode
+.github
+
+# Кэши и артефакты тестов
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+.coverage.*
+htmlcov
+coverage.xml
+
+# Данные, ноутбуки, документация — не нужны в образах
+data
+notebooks
+docs
+tests
+*.pdf
+README.md
+uv.lock
+
+# Локальная конфигурация и секреты
+.env
+.env.*
+!.env.example
+*.log

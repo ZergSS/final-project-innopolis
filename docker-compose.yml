@@ -74,6 +74,8 @@ services:
     build:
       context: .
       dockerfile: app/Dockerfile
+    # Общий тег с api: образ собирается один раз и используется обоими сервисами.
+    image: final-project-innopolis-api:latest
     container_name: ai4i-migrate
     restart: "no"
     env_file:
@@ -90,6 +92,7 @@ services:
     build:
       context: .
       dockerfile: app/Dockerfile
+    image: final-project-innopolis-api:latest
     container_name: ai4i-api
     restart: unless-stopped
     env_file:
