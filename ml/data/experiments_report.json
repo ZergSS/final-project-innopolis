@@ -1,106 +1,404 @@
 {
-  "cv_comparison": [
+  "protocol": {
+    "screening": "stratified CV on the 64% train partition",
+    "seed": 42,
+    "folds": 5,
+    "train_rows": 6400,
+    "features": [
+      "type_encoded",
+      "air_temperature_k",
+      "process_temperature_k",
+      "rotational_speed_rpm",
+      "torque_nm",
+      "tool_wear_min",
+      "temp_delta_k",
+      "mechanical_power_w",
+      "torque_wear_product"
+    ],
+    "validation_rows": 1600,
+    "test_rows": 2000,
+    "validation_used_for_screening": false,
+    "test_used_for_screening": false,
+    "standard_deviation_ddof": 0,
+    "random_state_policy": "CV splitter and estimator seeds use seed; TabNet early-stopping split uses seed + 1-based fold number",
+    "fit_time_measurement": "wall time for preprocessing fit/transform on training data plus estimator fit; excludes outer-fold predict_proba and scoring",
+    "runtime_versions": {
+      "python": "3.13.18",
+      "numpy": "2.5.5",
+      "pandas": "3.1.1",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "pytorch-tabnet": "4.1.0",
+      "torch": "2.15.0"
+    },
+    "model_parameters": {
+      "LogisticRegression": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__C": 1.0,
+        "clf__class_weight": "balanced",
+        "clf__dual": false,
+        "clf__fit_intercept": true,
+        "clf__intercept_scaling": 1,
+        "clf__l1_ratio": 0.0,
+        "clf__max_iter": 1000,
+        "clf__n_jobs": null,
+        "clf__penalty": "deprecated",
+        "clf__random_state": 42,
+        "clf__solver": "lbfgs",
+        "clf__tol": 0.0001,
+        "clf__verbose": 0,
+        "clf__warm_start": false
+      },
+      "SVM_RBF": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__C": 1.0,
+        "clf__break_ties": false,
+        "clf__cache_size": 200,
+        "clf__class_weight": "balanced",
+        "clf__coef0": 0.0,
+        "clf__decision_function_shape": "ovr",
+        "clf__degree": 3,
+        "clf__gamma": "scale",
+        "clf__kernel": "rbf",
+        "clf__max_iter": -1,
+        "clf__probability": true,
+        "clf__random_state": 42,
+        "clf__shrinking": true,
+        "clf__tol": 0.001,
+        "clf__verbose": false
+      },
+      "RandomForest": {
+        "clf__bootstrap": true,
+        "clf__ccp_alpha": 0.0,
+        "clf__class_weight": "balanced",
+        "clf__criterion": "gini",
+        "clf__max_depth": null,
+        "clf__max_features": "sqrt",
+        "clf__max_leaf_nodes": null,
+        "clf__max_samples": null,
+        "clf__min_impurity_decrease": 0.0,
+        "clf__min_samples_leaf": 1,
+        "clf__min_samples_split": 2,
+        "clf__min_weight_fraction_leaf": 0.0,
+        "clf__monotonic_cst": null,
+        "clf__n_estimators": 200,
+        "clf__n_jobs": 1,
+        "clf__oob_score": false,
+        "clf__random_state": 42,
+        "clf__verbose": 0,
+        "clf__warm_start": false
+      },
+      "HistGradientBoosting": {
+        "clf__categorical_features": "from_dtype",
+        "clf__class_weight": "balanced",
+        "clf__early_stopping": "auto",
+        "clf__interaction_cst": null,
+        "clf__l2_regularization": 0.0,
+        "clf__learning_rate": 0.1,
+        "clf__loss": "log_loss",
+        "clf__max_bins": 255,
+        "clf__max_depth": null,
+        "clf__max_features": 1.0,
+        "clf__max_iter": 100,
+        "clf__max_leaf_nodes": 31,
+        "clf__min_samples_leaf": 20,
+        "clf__monotonic_cst": null,
+        "clf__n_iter_no_change": 10,
+        "clf__random_state": 42,
+        "clf__scoring": "loss",
+        "clf__tol": 1e-07,
+        "clf__validation_fraction": 0.1,
+        "clf__verbose": 0,
+        "clf__warm_start": false
+      },
+      "LightGBM": {
+        "clf__boosting_type": "gbdt",
+        "clf__class_weight": "balanced",
+        "clf__colsample_bytree": 1.0,
+        "clf__importance_type": "split",
+        "clf__learning_rate": 0.1,
+        "clf__max_depth": -1,
+        "clf__min_child_samples": 20,
+        "clf__min_child_weight": 0.001,
+        "clf__min_split_gain": 0.0,
+        "clf__n_estimators": 200,
+        "clf__n_jobs": 1,
+        "clf__num_leaves": 31,
+        "clf__objective": null,
+        "clf__random_state": 42,
+        "clf__reg_alpha": 0.0,
+        "clf__reg_lambda": 0.0,
+        "clf__subsample": 1.0,
+        "clf__subsample_for_bin": 200000,
+        "clf__subsample_freq": 0,
+        "clf__verbosity": -1
+      },
+      "MLP": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__activation": "relu",
+        "clf__alpha": 0.0001,
+        "clf__batch_size": "auto",
+        "clf__beta_1": 0.9,
+        "clf__beta_2": 0.999,
+        "clf__early_stopping": true,
+        "clf__epsilon": 1e-08,
+        "clf__hidden_layer_sizes": [
+          64,
+          32
+        ],
+        "clf__learning_rate": "constant",
+        "clf__learning_rate_init": 0.001,
+        "clf__max_fun": 15000,
+        "clf__max_iter": 400,
+        "clf__momentum": 0.9,
+        "clf__n_iter_no_change": 10,
+        "clf__nesterovs_momentum": true,
+        "clf__power_t": 0.5,
+        "clf__random_state": 42,
+        "clf__shuffle": true,
+        "clf__solver": "adam",
+        "clf__tol": 0.0001,
+        "clf__validation_fraction": 0.1,
+        "clf__verbose": false,
+        "clf__warm_start": false
+      },
+      "TabNet": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__cat_dims": [],
+        "clf__cat_emb_dim": [],
+        "clf__cat_idxs": [],
+        "clf__clip_value": 1,
+        "clf__device_name": "auto",
+        "clf__epsilon": 1e-15,
+        "clf__gamma": 1.3,
+        "clf__grouped_features": [],
+        "clf__input_dim": 9,
+        "clf__lambda_sparse": 0.001,
+        "clf__mask_type": "sparsemax",
+        "clf__momentum": 0.02,
+        "clf__n_a": 8,
+        "clf__n_d": 8,
+        "clf__n_indep_decoder": 1,
+        "clf__n_independent": 2,
+        "clf__n_shared": 2,
+        "clf__n_shared_decoder": 1,
+        "clf__n_steps": 3,
+        "clf__optimizer_fn": "torch.optim.adam.Adam",
+        "clf__optimizer_params": {
+          "lr": 0.02
+        },
+        "clf__output_dim": 2,
+        "clf__scheduler_fn": null,
+        "clf__scheduler_params": {},
+        "clf__seed": 42,
+        "clf__verbose": 0
+      }
+    },
+    "fit_parameters": {
+      "TabNet": {
+        "max_epochs": 50,
+        "patience": 8,
+        "batch_size": 256,
+        "virtual_batch_size": 128,
+        "num_workers": 0,
+        "drop_last": false,
+        "compute_importance": false,
+        "early_stopping_fraction": 0.15,
+        "early_stopping_eval_metric": "auc"
+      }
+    },
+    "shortlist_rule": "mean PR-AUC >= best mean PR-AUC - std of the best model"
+  },
+  "screening_results": [
     {
       "algorithm": "RandomForest",
-      "cv_roc_auc_mean": 0.9783,
-      "cv_roc_auc_std": 0.0167,
-      "cv_pr_auc_mean": 0.8871,
-      "cv_pr_auc_std": 0.0393
+      "cv_pr_auc_mean": 0.8871344837293215,
+      "cv_pr_auc_std": 0.03931538943009656,
+      "cv_roc_auc_mean": 0.9782850073476927,
+      "cv_roc_auc_std": 0.016703943870047026,
+      "fit_time_mean_seconds": 0.6455743948000418,
+      "fit_time_std_seconds": 0.00961674911029306,
+      "folds": 5,
+      "seed": 42
+    },
+    {
+      "algorithm": "LightGBM",
+      "cv_pr_auc_mean": 0.8834119623853696,
+      "cv_pr_auc_std": 0.03734059925901944,
+      "cv_roc_auc_mean": 0.9682337212336127,
+      "cv_roc_auc_std": 0.02315306467958417,
+      "fit_time_mean_seconds": 0.11913929279999139,
+      "fit_time_std_seconds": 0.004245955522293131,
+      "folds": 5,
+      "seed": 42
     },
     {
       "algorithm": "HistGradientBoosting",
-      "cv_roc_auc_mean": 0.962,
-      "cv_roc_auc_std": 0.0223,
-      "cv_pr_auc_mean": 0.8752,
-      "cv_pr_auc_std": 0.0404
+      "cv_pr_auc_mean": 0.8752074080458716,
+      "cv_pr_auc_std": 0.040418904686705,
+      "cv_roc_auc_mean": 0.9619550241094934,
+      "cv_roc_auc_std": 0.022260878316033857,
+      "fit_time_mean_seconds": 0.41323689739992914,
+      "fit_time_std_seconds": 0.0046504987366243035,
+      "folds": 5,
+      "seed": 42
     },
     {
       "algorithm": "SVM_RBF",
-      "cv_roc_auc_mean": 0.9561,
-      "cv_roc_auc_std": 0.0097,
-      "cv_pr_auc_mean": 0.6794,
-      "cv_pr_auc_std": 0.0739
+      "cv_pr_auc_mean": 0.6794472755361547,
+      "cv_pr_auc_std": 0.07386184922270637,
+      "cv_roc_auc_mean": 0.9560555479484639,
+      "cv_roc_auc_std": 0.009725186150191417,
+      "fit_time_mean_seconds": 0.6966214270001728,
+      "fit_time_std_seconds": 0.018038661109294016,
+      "folds": 5,
+      "seed": 42
+    },
+    {
+      "algorithm": "TabNet",
+      "cv_pr_auc_mean": 0.5838898060565876,
+      "cv_pr_auc_std": 0.06674067722542017,
+      "cv_roc_auc_mean": 0.9284641822191084,
+      "cv_roc_auc_std": 0.02278936077447667,
+      "fit_time_mean_seconds": 5.768697283600067,
+      "fit_time_std_seconds": 2.049531282519785,
+      "folds": 5,
+      "seed": 42
     },
     {
       "algorithm": "LogisticRegression",
-      "cv_roc_auc_mean": 0.9214,
-      "cv_roc_auc_std": 0.0209,
-      "cv_pr_auc_mean": 0.468,
-      "cv_pr_auc_std": 0.0433
+      "cv_pr_auc_mean": 0.46795180681913945,
+      "cv_pr_auc_std": 0.04334954088995815,
+      "cv_roc_auc_mean": 0.9214314495803393,
+      "cv_roc_auc_std": 0.020946492449926503,
+      "fit_time_mean_seconds": 0.007974366999951599,
+      "fit_time_std_seconds": 0.0005780727348394586,
+      "folds": 5,
+      "seed": 42
     },
     {
-      "algorithm": "MLP_NeuralNet",
-      "cv_roc_auc_mean": 0.7279,
-      "cv_roc_auc_std": 0.3087,
-      "cv_pr_auc_mean": 0.3635,
-      "cv_pr_auc_std": 0.2182
+      "algorithm": "MLP",
+      "cv_pr_auc_mean": 0.3635207728537215,
+      "cv_pr_auc_std": 0.2182144319533916,
+      "cv_roc_auc_mean": 0.7279462205841938,
+      "cv_roc_auc_std": 0.3086790403835414,
+      "fit_time_mean_seconds": 0.22230153660011637,
+      "fit_time_std_seconds": 0.07144375213309537,
+      "folds": 5,
+      "seed": 42
     }
   ],
-  "hyperparameter_tuning": {
-    "LogisticRegression": {
-      "best_cv_pr_auc": 0.4881,
-      "best_params": {
-        "clf__class_weight": null,
-        "clf__C": 1.0
-      }
+  "shortlist": [
+    "RandomForest",
+    "LightGBM",
+    "HistGradientBoosting"
+  ],
+  "shortlist_results": [
+    {
+      "algorithm": "RandomForest",
+      "cv_pr_auc_mean": 0.8871344837293215,
+      "cv_pr_auc_std": 0.03931538943009656,
+      "cv_roc_auc_mean": 0.9782850073476927,
+      "cv_roc_auc_std": 0.016703943870047026,
+      "fit_time_mean_seconds": 0.6455743948000418,
+      "fit_time_std_seconds": 0.00961674911029306,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": true,
+      "selection_reason": "Retained: mean PR-AUC >= 0.847819"
     },
-    "RandomForest": {
-      "best_cv_pr_auc": 0.8935,
-      "best_params": {
-        "clf__n_estimators": 300,
-        "clf__min_samples_leaf": 1,
-        "clf__max_depth": null,
-        "clf__class_weight": "balanced_subsample"
-      }
+    {
+      "algorithm": "LightGBM",
+      "cv_pr_auc_mean": 0.8834119623853696,
+      "cv_pr_auc_std": 0.03734059925901944,
+      "cv_roc_auc_mean": 0.9682337212336127,
+      "cv_roc_auc_std": 0.02315306467958417,
+      "fit_time_mean_seconds": 0.11913929279999139,
+      "fit_time_std_seconds": 0.004245955522293131,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": true,
+      "selection_reason": "Retained: mean PR-AUC >= 0.847819"
     },
-    "HistGradientBoosting": {
-      "best_cv_pr_auc": 0.8925,
-      "best_params": {
-        "clf__max_depth": 4,
-        "clf__learning_rate": 0.03,
-        "clf__l2_regularization": 1.0
-      }
+    {
+      "algorithm": "HistGradientBoosting",
+      "cv_pr_auc_mean": 0.8752074080458716,
+      "cv_pr_auc_std": 0.040418904686705,
+      "cv_roc_auc_mean": 0.9619550241094934,
+      "cv_roc_auc_std": 0.022260878316033857,
+      "fit_time_mean_seconds": 0.41323689739992914,
+      "fit_time_std_seconds": 0.0046504987366243035,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": true,
+      "selection_reason": "Retained: mean PR-AUC >= 0.847819"
     },
-    "MLP_NeuralNet": {
-      "best_cv_pr_auc": 0.7238,
-      "best_params": {
-        "clf__learning_rate_init": 0.003,
-        "clf__hidden_layer_sizes": [
-          128,
-          64
-        ],
-        "clf__alpha": 0.0001
-      }
+    {
+      "algorithm": "SVM_RBF",
+      "cv_pr_auc_mean": 0.6794472755361547,
+      "cv_pr_auc_std": 0.07386184922270637,
+      "cv_roc_auc_mean": 0.9560555479484639,
+      "cv_roc_auc_std": 0.009725186150191417,
+      "fit_time_mean_seconds": 0.6966214270001728,
+      "fit_time_std_seconds": 0.018038661109294016,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": false,
+      "selection_reason": "Excluded: mean PR-AUC < 0.847819"
+    },
+    {
+      "algorithm": "TabNet",
+      "cv_pr_auc_mean": 0.5838898060565876,
+      "cv_pr_auc_std": 0.06674067722542017,
+      "cv_roc_auc_mean": 0.9284641822191084,
+      "cv_roc_auc_std": 0.02278936077447667,
+      "fit_time_mean_seconds": 5.768697283600067,
+      "fit_time_std_seconds": 2.049531282519785,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": false,
+      "selection_reason": "Excluded: mean PR-AUC < 0.847819"
+    },
+    {
+      "algorithm": "LogisticRegression",
+      "cv_pr_auc_mean": 0.46795180681913945,
+      "cv_pr_auc_std": 0.04334954088995815,
+      "cv_roc_auc_mean": 0.9214314495803393,
+      "cv_roc_auc_std": 0.020946492449926503,
+      "fit_time_mean_seconds": 0.007974366999951599,
+      "fit_time_std_seconds": 0.0005780727348394586,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": false,
+      "selection_reason": "Excluded: mean PR-AUC < 0.847819"
+    },
+    {
+      "algorithm": "MLP",
+      "cv_pr_auc_mean": 0.3635207728537215,
+      "cv_pr_auc_std": 0.2182144319533916,
+      "cv_roc_auc_mean": 0.7279462205841938,
+      "cv_roc_auc_std": 0.3086790403835414,
+      "fit_time_mean_seconds": 0.22230153660011637,
+      "fit_time_std_seconds": 0.07144375213309537,
+      "folds": 5,
+      "seed": 42,
+      "shortlist_cutoff": 0.8478190942992249,
+      "shortlisted": false,
+      "selection_reason": "Excluded: mean PR-AUC < 0.847819"
     }
-  },
-  "hypotheses_verification": {
-    "H1_class_weighting": {
-      "recall_unweighted_at_fpr15": 0.8382,
-      "recall_weighted_at_fpr15": 0.8824,
-      "confirmed": true
-    },
-    "H2_mlp_vs_logreg": {
-      "pr_auc_logreg": 0.4406,
-      "pr_auc_mlp": 0.6147,
-      "delta": 0.1741,
-      "confirmed": true
-    },
-    "H3_business_threshold": {
-      "optimal_threshold": 0.05,
-      "recall_at_threshold": 0.8382,
-      "fpr_at_threshold": 0.0937,
-      "confirmed": false
-    },
-    "H4_ordinal_vs_onehot": {
-      "roc_auc_ordinal": 0.9464,
-      "roc_auc_onehot": 0.9702,
-      "confirmed": false
-    },
-    "H5_physics_features": {
-      "pr_auc_base": 0.674,
-      "pr_auc_with_physics": 0.6147,
-      "delta": -0.0593,
-      "confirmed": false
-    }
-  }
+  ]
 }

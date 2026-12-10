@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,7 @@ from ml.evaluate import (
     evaluate_binary_classifier,
     metric_confidence_intervals,
 )
-from ml.experiments import compare_algorithms_cv, verify_hypotheses
+from ml.experiments import get_candidate_models, select_shortlist
 from ml.inference import InferenceService
 from ml.train import (
     _aggregate_cv_results,
@@ -199,11 +200,12 @@ def test_export_clean_csv_and_production_compatible_baseline_split(
     cleaned = export_clean_csv(synthetic_ai4i_csv, clean_path)
     loaded = load_prepared_frame(clean_path)
 
-    X_train, X_test, _, _, test_meta = load_prepared_split(clean_path)
+    X_train, X_val, X_test, _, _, _, test_meta = load_prepared_split(clean_path)
 
     assert clean_path.is_file()
     assert len(loaded) == len(cleaned) == len(pd.read_csv(synthetic_ai4i_csv))
     assert len(X_train) == int(len(cleaned) * 0.64)
+    assert len(X_val) == int(len(cleaned) * 0.16)
     assert len(X_test) == int(len(cleaned) * 0.20)
     assert X_train.columns.tolist() == FEATURE_COLS
     assert X_test["temp_delta_k"].tolist() == (
@@ -246,7 +248,9 @@ def test_business_threshold_and_error_analysis(
     assert summary["fpr"] < 0.15
     assert 0.05 <= thr <= 0.95
 
-    _, _, _, y_test, test_meta = load_prepared_split(csv_path=synthetic_ai4i_csv)
+    _, _, _, _, _, y_test, test_meta = load_prepared_split(
+        csv_path=synthetic_ai4i_csv
+    )
     service = InferenceService(
         model_path=trained_artifacts["model_path"],
         transformer_path=trained_artifacts["transformer_path"],
@@ -288,25 +292,26 @@ def test_baselines_and_experiments_pipeline(
     synthetic_ai4i_csv: Path,
     tmp_path: Path,
 ) -> None:
-    """Проверяет запуск baseline-моделей, 3-fold CV и проверку гипотез H1-H5."""
+    """Checks the seven-family screening output and predeclared shortlist."""
     baseline_out = tmp_path / "baseline.json"
-    results = run_baselines(csv_path=synthetic_ai4i_csv, output_path=baseline_out)
-    assert len(results) == 2
+    results = run_baselines(
+        csv_path=synthetic_ai4i_csv,
+        output_path=baseline_out,
+        n_splits=2,
+    )
+    assert len(results) == 7
     assert baseline_out.exists()
-
-    X_train, X_test, y_train, y_test, _ = load_prepared_split(csv_path=synthetic_ai4i_csv)
-    cv_df = compare_algorithms_cv(X_train, y_train, n_splits=3)
-    assert len(cv_df) == 5
-    assert "cv_pr_auc_mean" in cv_df.columns
-
-    hyp_report = verify_hypotheses(X_train, X_test, y_train, y_test)
-    assert set(hyp_report.keys()) == {
-        "H1_class_weighting",
-        "H2_mlp_vs_logreg",
-        "H3_business_threshold",
-        "H4_ordinal_vs_onehot",
-        "H5_physics_features",
-    }
+    assert {row["algorithm"] for row in results} == set(get_candidate_models())
+    assert all("cv_pr_auc_mean" in row for row in results)
+    assert all("fit_time_mean_seconds" in row for row in results)
+    assert select_shortlist(pd.DataFrame(results))["shortlisted"].any()
+    report = json.loads(baseline_out.read_text(encoding="utf-8"))
+    assert report["protocol"]["train_rows"] == int(
+        len(pd.read_csv(synthetic_ai4i_csv)) * 0.64
+    )
+    assert report["protocol"]["runtime_versions"]["scikit-learn"]
+    assert set(report["protocol"]["model_parameters"]) == set(get_candidate_models())
+    assert report["protocol"]["fit_parameters"]["TabNet"]["max_epochs"] == 50
 
 
 def test_online_feature_store_and_web_scraper() -> None:

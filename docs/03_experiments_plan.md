@@ -37,8 +37,10 @@ LightGBM, MLP и TabNet. Версии библиотек, параметры п�
 
 1. Скрининг выполняется только на 64% train: один 5-fold `StratifiedKFold` с
    `shuffle=True`, `random_state=42`. Для каждого семейства фиксируются средние и
-   стандартные отклонения PR-AUC и ROC-AUC, а также время fit одного fold. Test и
-   validation не используются.
+   стандартные отклонения PR-AUC и ROC-AUC (population std, `ddof=0`), а также
+   wall-clock время fit одного fold с preprocessing; prediction и scoring не входят.
+   Версии библиотек, параметры моделей и правила измерения сохраняются в отчёте
+   `ml/data/experiments_report.json`. Test и validation не используются.
 2. Shortlist: оставить модели, у которых `mean(PR-AUC) >= best_mean(PR-AUC) -
    std(PR-AUC лучшей модели)`. Это правило применяется механически, без ручного
    добавления или исключения семейств; причины отсева сохраняются в отчёте.
