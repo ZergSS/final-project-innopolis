@@ -32,7 +32,12 @@ from ml.evaluate import (
     evaluate_binary_classifier,
     metric_confidence_intervals,
 )
-from ml.experiments import get_candidate_models, select_shortlist
+from ml.experiments import (
+    get_candidate_models,
+    select_shortlist,
+    select_tuning_winner,
+    select_validation_threshold,
+)
 from ml.inference import InferenceService
 from ml.train import (
     _aggregate_cv_results,
@@ -312,6 +317,33 @@ def test_baselines_and_experiments_pipeline(
     assert report["protocol"]["runtime_versions"]["scikit-learn"]
     assert set(report["protocol"]["model_parameters"]) == set(get_candidate_models())
     assert report["protocol"]["fit_parameters"]["TabNet"]["max_epochs"] == 50
+
+
+def test_tuning_winner_uses_cv_score_and_stable_tie_break() -> None:
+    winner = select_tuning_winner(
+        [
+            {"algorithm": "RandomForest", "cv_pr_auc_mean": 0.9},
+            {"algorithm": "HistGradientBoosting", "cv_pr_auc_mean": 0.9},
+            {"algorithm": "LightGBM", "cv_pr_auc_mean": 0.89},
+        ]
+    )
+
+    assert winner["algorithm"] == "HistGradientBoosting"
+
+
+def test_validation_threshold_maximizes_recall_then_raises_threshold() -> None:
+    y_true = np.array([0, 0, 0, 0, 1, 1])
+    y_proba = np.array([0.1, 0.2, 0.3, 0.4, 0.7, 0.8])
+
+    threshold, metrics = select_validation_threshold(
+        y_true,
+        y_proba,
+        max_fpr=0.25,
+    )
+
+    assert threshold == 0.7
+    assert metrics["recall"] == 1.0
+    assert metrics["fpr"] == 0.0
 
 
 def test_online_feature_store_and_web_scraper() -> None:

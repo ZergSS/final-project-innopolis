@@ -40,9 +40,11 @@ NOTEBOOKS: dict[str, list[tuple[str, str]]] = {
         ("code", "df_shortlist = pd.DataFrame(report[\"shortlist_results\"])\ndf_shortlist"),
     ],
     "notebooks/03_model_experiments.ipynb": [
-        ("markdown", "# 03. Результаты скрининга моделей\nЭтот ноутбук отображает результаты единственного запуска из `ml/data/experiments_report.json`. Сначала выполните notebook 02; здесь модели повторно не обучаются."),
-        ("code", "import json\nfrom pathlib import Path\n\nimport pandas as pd\n\nproject_root = next(\n    (parent for parent in (Path.cwd(), *Path.cwd().parents) if (parent / \"ml\" / \"experiments.py\").is_file()),\n    None,\n)\nif project_root is None:\n    raise FileNotFoundError(\"Не найден корень проекта с ml/experiments.py.\")\nreport_path = project_root / \"ml\" / \"data\" / \"experiments_report.json\"\nif not report_path.is_file():\n    raise FileNotFoundError(\"Сначала выполните notebook 02 для запуска screening.\")\nreport = json.loads(report_path.read_text(encoding=\"utf-8\"))\ncv_df = pd.DataFrame(report[\"screening_results\"])\ncv_df"),
+        ("markdown", "# 03. Скрининг и Optuna shortlist\nСначала выполните screening в notebook 02. Следующая ячейка запускает 50 Optuna trials на каждую shortlisted-модель, только на train-части и с 5-fold CV. Повторный запуск переиспользует завершённые результаты."),
+        ("code", "import json\nimport sys\nfrom pathlib import Path\n\nimport pandas as pd\n\nproject_root = next(\n    (parent for parent in (Path.cwd(), *Path.cwd().parents) if (parent / \"ml\" / \"experiments.py\").is_file()),\n    None,\n)\nif project_root is None:\n    raise FileNotFoundError(\"Не найден корень проекта с ml/experiments.py.\")\nif str(project_root) not in sys.path:\n    sys.path.insert(0, str(project_root))\nreport_path = project_root / \"ml\" / \"data\" / \"experiments_report.json\"\nif not report_path.is_file():\n    raise FileNotFoundError(\"Сначала выполните notebook 02 для запуска screening.\")\nreport = json.loads(report_path.read_text(encoding=\"utf-8\"))\ncv_df = pd.DataFrame(report[\"screening_results\"])\ncv_df"),
+        ("code", "from ml.experiments import run_shortlist_tuning\n\nreport = run_shortlist_tuning(csv_path=project_root / \"data\" / \"processed\" / \"clean.csv\")\ntuning_df = pd.DataFrame(report[\"tuning_results\"])\ntuning_df[[\"algorithm\", \"cv_pr_auc_mean\", \"cv_pr_auc_std\", \"best_trial_number\", \"best_params\"]]"),
         ("code", "shortlist_df = pd.DataFrame(report[\"shortlist_results\"])\nshortlist_df"),
+        ("code", "report[\"tuning_winner\"]"),
         ("code", "shortlist_df.loc[shortlist_df[\"shortlisted\"], [\"algorithm\", \"cv_pr_auc_mean\", \"cv_pr_auc_std\", \"selection_reason\"]]"),
     ],
     "notebooks/04_final_model.ipynb": [
