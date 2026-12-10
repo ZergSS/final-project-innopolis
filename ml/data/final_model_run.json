@@ -1,46 +1,46 @@
 {
-  "model_version": "v2",
-  "threshold": 2.562331158121566e-05,
-  "threshold_rule": "maximum validation Recall subject to FPR <= 0.10 (запас 5 п.п. к BR-2 < 0.15); ties choose the higher threshold",
+  "model_version": "v1",
+  "threshold": 7.817727052395691e-06,
+  "threshold_rule": "maximum validation Recall subject to FPR < 0.15 (BR-2); ties choose the higher threshold",
   "validation": {
-    "threshold": 2.562331158121566e-05,
-    "recall": 0.9074074074074074,
-    "fpr": 0.08473479948253558,
-    "precision": 0.2722222222222222
+    "threshold": 7.817727052395691e-06,
+    "recall": 0.9629629629629629,
+    "fpr": 0.1261319534282018,
+    "precision": 0.21052631578947367
   },
   "holdout": {
-    "threshold": 2.562331158121566e-05,
+    "threshold": 7.817727052395691e-06,
     "roc_auc": 0.9719,
     "pr_auc": 0.8922,
-    "recall": 0.9118,
-    "fpr": 0.0688,
-    "precision": 0.3179,
-    "f1": 0.4715,
-    "tn": 1799,
-    "fp": 133,
-    "fn": 6,
-    "tp": 62,
+    "recall": 0.9265,
+    "fpr": 0.1066,
+    "precision": 0.2342,
+    "f1": 0.3739,
+    "tn": 1726,
+    "fp": 206,
+    "fn": 5,
+    "tp": 63,
     "meets_br1_recall": true,
     "meets_br2_fpr": true
   },
   "holdout_ci": {
     "confidence_level": 0.95,
     "recall": {
-      "estimate": 0.9118,
-      "lower": 0.8206,
-      "upper": 0.9589,
+      "estimate": 0.9265,
+      "lower": 0.8391,
+      "upper": 0.9682,
       "method": "wilson"
     },
     "fpr": {
-      "estimate": 0.0688,
-      "lower": 0.0584,
-      "upper": 0.081,
+      "estimate": 0.1066,
+      "lower": 0.0936,
+      "upper": 0.1212,
       "method": "wilson"
     },
     "precision": {
-      "estimate": 0.3179,
-      "lower": 0.2566,
-      "upper": 0.3863,
+      "estimate": 0.2342,
+      "lower": 0.1876,
+      "upper": 0.2883,
       "method": "wilson"
     },
     "roc_auc": {
@@ -59,9 +59,9 @@
     "test_negatives": 1932
   },
   "error_analysis": {
-    "threshold": 2.562331158121566e-05,
-    "false_negatives_count": 6,
-    "false_positives_count": 133,
+    "threshold": 7.817727052395691e-06,
+    "false_negatives_count": 5,
+    "false_positives_count": 206,
     "fn_breakdown_by_failure_mode": {
       "TWF": {
         "total_in_test": 10,
@@ -90,9 +90,9 @@
       }
     },
     "fp_breakdown_by_machine_type": {
-      "L": 71,
-      "M": 39,
-      "H": 23
+      "L": 104,
+      "M": 69,
+      "H": 33
     },
     "hardest_missed_cases": [
       {
@@ -148,8 +148,8 @@
     ]
   },
   "latency_ms": {
-    "mean": 5.3374,
-    "p95": 7.0011,
+    "mean": 4.7409,
+    "p95": 4.7998,
     "br3_limit": 50
   },
   "checks": {
