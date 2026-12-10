@@ -184,7 +184,7 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 | Архитектура | [`ml/model.py`](../ml/model.py) | MLP `BinaryClassifier`, возвращает логиты |
 | Обучение | [`ml/train.py`](../ml/train.py) | Повторная 5-fold Stratified CV, подбор порога на validation, фиксированный holdout seed 42, сохранение артефактов |
 | Оценка | [`ml/evaluate.py`](../ml/evaluate.py) | ROC-AUC, PR-AUC, F1, кривые ROC/PR, анализ ошибок |
-| Реестр моделей | `ml/models/` | `model_v1.pt`, `transformer_v1.joblib`, `metadata_v1.json` |
+| Реестр моделей | `ml/models/` | `model_v1.joblib`, `transformer_v1.joblib`, `metadata_v1.json` (serving); `baseline_*` — PyTorch-baseline |
 | Инференс | [`ml/inference.py`](../ml/inference.py) | `InferenceService`: загрузка артефактов, `predict`, `predict_proba` |
 
 **ML-гигиена:** scaler обучается строго на train (анти-leakage); производные признаки не
@@ -261,7 +261,7 @@ ai4i2020.csv
   → Подбор порога по бизнес-критерию только на val
   → Агрегаты PR-AUC / Recall / FPR и критерий допуска по 5+ фолдам
   → Финальная публикационная оценка на фиксированном holdout 64/16/20 (seed 42)
-  → Сохранение: model_v1.pt, transformer_v1.joblib, metadata_v1.json
+  → Сохранение: baseline_mlp.pt, baseline_transformer.joblib, baseline_metadata.json
 ```
 
 ETL и обучение используют один `CLEAN_DATASET_PATH` из `ml/config.py`. Обучение

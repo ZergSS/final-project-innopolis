@@ -1,0 +1,250 @@
+{
+  "model_version": "baseline",
+  "architecture": "BinaryClassifier",
+  "input_dim": 6,
+  "features": [
+    "type_ordinal",
+    "air_temperature_k",
+    "process_temperature_k",
+    "rotational_speed_rpm",
+    "torque_nm",
+    "tool_wear_min"
+  ],
+  "dataset_path": "data/processed/clean.csv",
+  "dataset_rows": 10000,
+  "dataset_manifest_sha256": "1dcd9c32543beb77921a24c18d79525e698c8b055e85b3320486b427e79f5b1f",
+  "source_dataset_rows": 10000,
+  "trained_at": "2026-12-10T23:17:48.746154+00:00",
+  "random_seed": 42,
+  "pos_weight": 28.4931,
+  "threshold": 0.385,
+  "warning_ratio": 0.5,
+  "threshold_rationale": "Порог 0.385 выбран на валидации как максимальный recall при FPR < 0.15 (BR-2), val recall=0.9259, val FPR=0.1488. Тестовая выборка для выбора порога не использовалась.",
+  "val_searched_threshold": 0.385,
+  "val_threshold_metrics": {
+    "threshold": 0.385,
+    "recall": 0.9259,
+    "fpr": 0.1488,
+    "precision": 0.1786,
+    "f1": 0.2994,
+    "meets_br1": 1.0
+  },
+  "test_metrics": {
+    "threshold": 0.385,
+    "roc_auc": 0.9699,
+    "pr_auc": 0.6627,
+    "recall": 0.9265,
+    "fpr": 0.1294,
+    "precision": 0.2013,
+    "f1": 0.3307,
+    "tn": 1682,
+    "fp": 250,
+    "fn": 5,
+    "tp": 63,
+    "meets_br1_recall": true,
+    "meets_br2_fpr": true
+  },
+  "test_confidence_intervals": {
+    "confidence_level": 0.95,
+    "recall": {
+      "estimate": 0.9265,
+      "lower": 0.8391,
+      "upper": 0.9682,
+      "method": "wilson"
+    },
+    "fpr": {
+      "estimate": 0.1294,
+      "lower": 0.1152,
+      "upper": 0.1451,
+      "method": "wilson"
+    },
+    "precision": {
+      "estimate": 0.2013,
+      "lower": 0.1606,
+      "upper": 0.2492,
+      "method": "wilson"
+    },
+    "roc_auc": {
+      "estimate": 0.9699,
+      "lower": 0.9549,
+      "upper": 0.9829,
+      "method": "bootstrap"
+    },
+    "pr_auc": {
+      "estimate": 0.6627,
+      "lower": 0.5439,
+      "upper": 0.7633,
+      "method": "bootstrap"
+    },
+    "test_positives": 68,
+    "test_negatives": 1932
+  },
+  "br1_recall_established": true,
+  "inference_latency_ms": 0.0502,
+  "checkpoint_shippable": false,
+  "meets_all_business_requirements": true,
+  "acceptance_gate": {
+    "rule": "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; FPR каждого фолда < 0.15 (BR-1, BR-2)",
+    "criteria": {
+      "mean_recall_min": 0.85,
+      "fold_recall_min": 0.8,
+      "fold_fpr_max_exclusive": 0.15
+    },
+    "observed": {
+      "mean_recall": 0.9364,
+      "min_fold_recall": 0.8676,
+      "max_fold_fpr": 0.1718,
+      "br_compliant_folds": 14
+    },
+    "passed": false
+  },
+  "error_analysis": {
+    "threshold": 0.385,
+    "false_negatives_count": 5,
+    "false_positives_count": 250,
+    "fn_breakdown_by_failure_mode": {
+      "TWF": {
+        "total_in_test": 10,
+        "missed_fn": 3,
+        "recall_by_mode": 0.7
+      },
+      "HDF": {
+        "total_in_test": 29,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      },
+      "PWF": {
+        "total_in_test": 13,
+        "missed_fn": 1,
+        "recall_by_mode": 0.9231
+      },
+      "OSF": {
+        "total_in_test": 16,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      },
+      "RNF": {
+        "total_in_test": 4,
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
+      }
+    },
+    "fp_breakdown_by_machine_type": {
+      "L": 166,
+      "M": 70,
+      "H": 14
+    },
+    "hardest_missed_cases": [
+      {
+        "udi": 8507,
+        "type": "L",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 309.6,
+        "rotational_speed_rpm": 1710,
+        "torque_nm": 27.3,
+        "tool_wear_min": 163,
+        "y_proba": 0.112178
+      },
+      {
+        "udi": 7885,
+        "type": "L",
+        "air_temperature_k": 300.8,
+        "process_temperature_k": 312.4,
+        "rotational_speed_rpm": 1465,
+        "torque_nm": 59.1,
+        "tool_wear_min": 91,
+        "y_proba": 0.154016
+      },
+      {
+        "udi": 7088,
+        "type": "L",
+        "air_temperature_k": 300.6,
+        "process_temperature_k": 310.3,
+        "rotational_speed_rpm": 1648,
+        "torque_nm": 30.5,
+        "tool_wear_min": 217,
+        "y_proba": 0.271029
+      },
+      {
+        "udi": 3696,
+        "type": "L",
+        "air_temperature_k": 302.2,
+        "process_temperature_k": 311.3,
+        "rotational_speed_rpm": 1530,
+        "torque_nm": 37.3,
+        "tool_wear_min": 207,
+        "y_proba": 0.338517
+      },
+      {
+        "udi": 1997,
+        "type": "M",
+        "air_temperature_k": 298.4,
+        "process_temperature_k": 308.0,
+        "rotational_speed_rpm": 1416,
+        "torque_nm": 38.2,
+        "tool_wear_min": 198,
+        "y_proba": 0.353107
+      }
+    ]
+  },
+  "artifacts": {
+    "model_path": "ml/models/baseline_mlp.pt",
+    "transformer_path": "ml/models/baseline_transformer.joblib",
+    "plots": {
+      "roc_curve": "ml/models/eval_plots/roc_curve.png",
+      "pr_curve": "ml/models/eval_plots/pr_curve.png",
+      "confusion_matrix": "ml/models/eval_plots/confusion_matrix.png"
+    }
+  },
+  "cross_validation": {
+    "dataset_fingerprint": "60dcf7be2aad50a4fd1812452e8bf3e7e9d48e9b962a65832d88976df78713e4",
+    "seed_results": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "repetitions": 5,
+    "folds_per_repetition": 5,
+    "training_config": {
+      "epochs": 80,
+      "batch_size": 128,
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "patience": 12,
+      "threshold_max_fpr": 0.15
+    },
+    "metrics": {
+      "pr_auc": {
+        "mean": 0.6969,
+        "std": 0.0227
+      },
+      "recall": {
+        "mean": 0.9364,
+        "std": 0.0092,
+        "min": 0.8676
+      },
+      "fpr": {
+        "mean": 0.1485,
+        "std": 0.0043
+      }
+    },
+    "br_compliant_folds": 14,
+    "acceptance_gate": {
+      "rule": "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; FPR каждого фолда < 0.15 (BR-1, BR-2)",
+      "criteria": {
+        "mean_recall_min": 0.85,
+        "fold_recall_min": 0.8,
+        "fold_fpr_max_exclusive": 0.15
+      },
+      "observed": {
+        "mean_recall": 0.9364,
+        "min_fold_recall": 0.8676,
+        "max_fold_fpr": 0.1718,
+        "br_compliant_folds": 14
+      },
+      "passed": false
+    }
+  }
+}

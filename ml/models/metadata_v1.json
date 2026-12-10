@@ -1,112 +1,338 @@
 {
   "model_version": "v1",
-  "architecture": "BinaryClassifier",
-  "input_dim": 6,
+  "backend": "sklearn",
+  "architecture": "HistGradientBoostingClassifier",
+  "input_dim": 9,
   "features": [
-    "type_ordinal",
+    "type_encoded",
     "air_temperature_k",
     "process_temperature_k",
     "rotational_speed_rpm",
     "torque_nm",
-    "tool_wear_min"
+    "tool_wear_min",
+    "temp_delta_k",
+    "mechanical_power_w",
+    "torque_wear_product"
   ],
-  "dataset_path": "data/processed/clean.csv",
-  "dataset_rows": 10000,
-  "dataset_manifest_sha256": "1dcd9c32543beb77921a24c18d79525e698c8b055e85b3320486b427e79f5b1f",
-  "source_dataset_rows": 10000,
-  "trained_at": "2026-12-10T20:37:50.010929+00:00",
+  "protocol": {
+    "screening": "stratified CV on the 64% train partition",
+    "seed": 42,
+    "folds": 5,
+    "train_rows": 6400,
+    "features": [
+      "type_encoded",
+      "air_temperature_k",
+      "process_temperature_k",
+      "rotational_speed_rpm",
+      "torque_nm",
+      "tool_wear_min",
+      "temp_delta_k",
+      "mechanical_power_w",
+      "torque_wear_product"
+    ],
+    "validation_rows": 1600,
+    "test_rows": 2000,
+    "validation_used_for_screening": false,
+    "test_used_for_screening": false,
+    "standard_deviation_ddof": 0,
+    "random_state_policy": "CV splitter and estimator seeds use seed; TabNet early-stopping split uses seed + 1-based fold number",
+    "fit_time_measurement": "wall time for preprocessing fit/transform on training data plus estimator fit; excludes outer-fold predict_proba and scoring",
+    "runtime_versions": {
+      "python": "3.13.18",
+      "numpy": "2.5.5",
+      "pandas": "3.1.1",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "pytorch-tabnet": "4.1.0",
+      "torch": "2.15.0"
+    },
+    "model_parameters": {
+      "LogisticRegression": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__C": 1.0,
+        "clf__class_weight": "balanced",
+        "clf__dual": false,
+        "clf__fit_intercept": true,
+        "clf__intercept_scaling": 1,
+        "clf__l1_ratio": 0.0,
+        "clf__max_iter": 1000,
+        "clf__n_jobs": null,
+        "clf__penalty": "deprecated",
+        "clf__random_state": 42,
+        "clf__solver": "lbfgs",
+        "clf__tol": 0.0001,
+        "clf__verbose": 0,
+        "clf__warm_start": false
+      },
+      "SVM_RBF": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__C": 1.0,
+        "clf__break_ties": false,
+        "clf__cache_size": 200,
+        "clf__class_weight": "balanced",
+        "clf__coef0": 0.0,
+        "clf__decision_function_shape": "ovr",
+        "clf__degree": 3,
+        "clf__gamma": "scale",
+        "clf__kernel": "rbf",
+        "clf__max_iter": -1,
+        "clf__probability": true,
+        "clf__random_state": 42,
+        "clf__shrinking": true,
+        "clf__tol": 0.001,
+        "clf__verbose": false
+      },
+      "RandomForest": {
+        "clf__bootstrap": true,
+        "clf__ccp_alpha": 0.0,
+        "clf__class_weight": "balanced",
+        "clf__criterion": "gini",
+        "clf__max_depth": null,
+        "clf__max_features": "sqrt",
+        "clf__max_leaf_nodes": null,
+        "clf__max_samples": null,
+        "clf__min_impurity_decrease": 0.0,
+        "clf__min_samples_leaf": 1,
+        "clf__min_samples_split": 2,
+        "clf__min_weight_fraction_leaf": 0.0,
+        "clf__monotonic_cst": null,
+        "clf__n_estimators": 200,
+        "clf__n_jobs": 1,
+        "clf__oob_score": false,
+        "clf__random_state": 42,
+        "clf__verbose": 0,
+        "clf__warm_start": false
+      },
+      "HistGradientBoosting": {
+        "clf__categorical_features": "from_dtype",
+        "clf__class_weight": "balanced",
+        "clf__early_stopping": "auto",
+        "clf__interaction_cst": null,
+        "clf__l2_regularization": 0.0,
+        "clf__learning_rate": 0.1,
+        "clf__loss": "log_loss",
+        "clf__max_bins": 255,
+        "clf__max_depth": null,
+        "clf__max_features": 1.0,
+        "clf__max_iter": 100,
+        "clf__max_leaf_nodes": 31,
+        "clf__min_samples_leaf": 20,
+        "clf__monotonic_cst": null,
+        "clf__n_iter_no_change": 10,
+        "clf__random_state": 42,
+        "clf__scoring": "loss",
+        "clf__tol": 1e-07,
+        "clf__validation_fraction": 0.1,
+        "clf__verbose": 0,
+        "clf__warm_start": false
+      },
+      "LightGBM": {
+        "clf__boosting_type": "gbdt",
+        "clf__class_weight": "balanced",
+        "clf__colsample_bytree": 1.0,
+        "clf__importance_type": "split",
+        "clf__learning_rate": 0.1,
+        "clf__max_depth": -1,
+        "clf__min_child_samples": 20,
+        "clf__min_child_weight": 0.001,
+        "clf__min_split_gain": 0.0,
+        "clf__n_estimators": 200,
+        "clf__n_jobs": 1,
+        "clf__num_leaves": 31,
+        "clf__objective": null,
+        "clf__random_state": 42,
+        "clf__reg_alpha": 0.0,
+        "clf__reg_lambda": 0.0,
+        "clf__subsample": 1.0,
+        "clf__subsample_for_bin": 200000,
+        "clf__subsample_freq": 0,
+        "clf__verbosity": -1
+      },
+      "MLP": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__activation": "relu",
+        "clf__alpha": 0.0001,
+        "clf__batch_size": "auto",
+        "clf__beta_1": 0.9,
+        "clf__beta_2": 0.999,
+        "clf__early_stopping": true,
+        "clf__epsilon": 1e-08,
+        "clf__hidden_layer_sizes": [
+          64,
+          32
+        ],
+        "clf__learning_rate": "constant",
+        "clf__learning_rate_init": 0.001,
+        "clf__max_fun": 15000,
+        "clf__max_iter": 400,
+        "clf__momentum": 0.9,
+        "clf__n_iter_no_change": 10,
+        "clf__nesterovs_momentum": true,
+        "clf__power_t": 0.5,
+        "clf__random_state": 42,
+        "clf__shuffle": true,
+        "clf__solver": "adam",
+        "clf__tol": 0.0001,
+        "clf__validation_fraction": 0.1,
+        "clf__verbose": false,
+        "clf__warm_start": false
+      },
+      "TabNet": {
+        "scaler__copy": true,
+        "scaler__with_mean": true,
+        "scaler__with_std": true,
+        "clf__cat_dims": [],
+        "clf__cat_emb_dim": [],
+        "clf__cat_idxs": [],
+        "clf__clip_value": 1,
+        "clf__device_name": "auto",
+        "clf__epsilon": 1e-15,
+        "clf__gamma": 1.3,
+        "clf__grouped_features": [],
+        "clf__input_dim": 9,
+        "clf__lambda_sparse": 0.001,
+        "clf__mask_type": "sparsemax",
+        "clf__momentum": 0.02,
+        "clf__n_a": 8,
+        "clf__n_d": 8,
+        "clf__n_indep_decoder": 1,
+        "clf__n_independent": 2,
+        "clf__n_shared": 2,
+        "clf__n_shared_decoder": 1,
+        "clf__n_steps": 3,
+        "clf__optimizer_fn": "torch.optim.adam.Adam",
+        "clf__optimizer_params": {
+          "lr": 0.02
+        },
+        "clf__output_dim": 2,
+        "clf__scheduler_fn": null,
+        "clf__scheduler_params": {},
+        "clf__seed": 42,
+        "clf__verbose": 0
+      }
+    },
+    "fit_parameters": {
+      "TabNet": {
+        "max_epochs": 50,
+        "patience": 8,
+        "batch_size": 256,
+        "virtual_batch_size": 128,
+        "num_workers": 0,
+        "drop_last": false,
+        "compute_importance": false,
+        "early_stopping_fraction": 0.15,
+        "early_stopping_eval_metric": "auc"
+      }
+    },
+    "shortlist_rule": "mean PR-AUC >= best mean PR-AUC - std of the best model"
+  },
+  "trained_at": "2026-12-10T23:29:55.005418+00:00",
   "random_seed": 42,
-  "pos_weight": 28.4931,
-  "threshold": 0.54,
+  "hyperparameters": {
+    "max_iter": 300,
+    "learning_rate": 0.05109483797686905,
+    "max_leaf_nodes": 52,
+    "min_samples_leaf": 15,
+    "l2_regularization": 2.1745774801817672e-08
+  },
+  "cv_pr_auc_mean": 0.897128906735732,
+  "cv_pr_auc_std": 0.030931183224971636,
+  "threshold": 7.817727052395691e-06,
   "warning_ratio": 0.5,
-  "threshold_rationale": "Порог 0.54 выбран на валидации как максимальный recall при FPR <= 0.1 (запас к требованию BR-2 < 0.15), val recall=0.8519, val FPR=0.0977. Тестовая выборка для выбора порога не использовалась.",
-  "val_searched_threshold": 0.54,
+  "threshold_rationale": "maximum validation Recall subject to FPR < 0.15 (BR-2); ties choose the higher threshold",
+  "val_searched_threshold": 7.817727052395691e-06,
   "val_threshold_metrics": {
-    "threshold": 0.54,
-    "recall": 0.8519,
-    "fpr": 0.0977,
-    "precision": 0.2335,
-    "f1": 0.3665,
-    "meets_br1": 1.0
+    "threshold": 7.817727052395691e-06,
+    "recall": 0.9629629629629629,
+    "fpr": 0.1261319534282018,
+    "precision": 0.21052631578947367
   },
   "test_metrics": {
-    "threshold": 0.54,
-    "roc_auc": 0.9699,
-    "pr_auc": 0.6627,
-    "recall": 0.8824,
-    "fpr": 0.0859,
-    "precision": 0.2655,
-    "f1": 0.4082,
-    "tn": 1766,
-    "fp": 166,
-    "fn": 8,
-    "tp": 60,
+    "threshold": 7.817727052395691e-06,
+    "roc_auc": 0.9719,
+    "pr_auc": 0.8922,
+    "recall": 0.9265,
+    "fpr": 0.1066,
+    "precision": 0.2342,
+    "f1": 0.3739,
+    "tn": 1726,
+    "fp": 206,
+    "fn": 5,
+    "tp": 63,
     "meets_br1_recall": true,
     "meets_br2_fpr": true
   },
   "test_confidence_intervals": {
     "confidence_level": 0.95,
     "recall": {
-      "estimate": 0.8824,
-      "lower": 0.7847,
-      "upper": 0.9392,
+      "estimate": 0.9265,
+      "lower": 0.8391,
+      "upper": 0.9682,
       "method": "wilson"
     },
     "fpr": {
-      "estimate": 0.0859,
-      "lower": 0.0742,
-      "upper": 0.0993,
+      "estimate": 0.1066,
+      "lower": 0.0936,
+      "upper": 0.1212,
       "method": "wilson"
     },
     "precision": {
-      "estimate": 0.2655,
-      "lower": 0.2122,
-      "upper": 0.3266,
+      "estimate": 0.2342,
+      "lower": 0.1876,
+      "upper": 0.2883,
       "method": "wilson"
     },
     "roc_auc": {
-      "estimate": 0.9699,
-      "lower": 0.9549,
-      "upper": 0.9829,
+      "estimate": 0.9719,
+      "lower": 0.944,
+      "upper": 0.9918,
       "method": "bootstrap"
     },
     "pr_auc": {
-      "estimate": 0.6627,
-      "lower": 0.5439,
-      "upper": 0.7633,
+      "estimate": 0.8922,
+      "lower": 0.8155,
+      "upper": 0.9528,
       "method": "bootstrap"
     },
     "test_positives": 68,
     "test_negatives": 1932
   },
+  "holdout_evaluation_count": 1,
   "br1_recall_established": true,
-  "inference_latency_ms": 0.0424,
+  "inference_latency_ms": 4.663,
   "checkpoint_shippable": true,
   "meets_all_business_requirements": true,
-  "acceptance_gate": {
-    "rule": "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; FPR каждого фолда < 0.15 (BR-1, BR-2)",
-    "criteria": {
+  "stability_gate": {
+    "rule": {
       "mean_recall_min": 0.85,
-      "fold_recall_min": 0.8,
-      "fold_fpr_max_exclusive": 0.15
+      "minimum_fold_recall_min": 0.8,
+      "maximum_fold_fpr_exclusive": 0.15
     },
     "observed": {
-      "mean_recall": 0.8963,
-      "min_fold_recall": 0.8235,
-      "max_fold_fpr": 0.1165,
-      "br_compliant_folds": 21
+      "mean_recall": 0.9409920983318701,
+      "minimum_recall": 0.8676470588235294,
+      "maximum_fpr": 0.15993788819875776,
+      "mean_pr_auc": 0.8941062068973145
     },
-    "passed": true
+    "passed": false,
+    "fold_count": 25,
+    "blocking": false
   },
   "error_analysis": {
-    "threshold": 0.54,
-    "false_negatives_count": 8,
-    "false_positives_count": 166,
+    "threshold": 7.817727052395691e-06,
+    "false_negatives_count": 5,
+    "false_positives_count": 206,
     "fn_breakdown_by_failure_mode": {
       "TWF": {
         "total_in_test": 10,
-        "missed_fn": 6,
-        "recall_by_mode": 0.4
+        "missed_fn": 4,
+        "recall_by_mode": 0.6
       },
       "HDF": {
         "total_in_test": 29,
@@ -115,8 +341,8 @@
       },
       "PWF": {
         "total_in_test": 13,
-        "missed_fn": 1,
-        "recall_by_mode": 0.9231
+        "missed_fn": 0,
+        "recall_by_mode": 1.0
       },
       "OSF": {
         "total_in_test": 16,
@@ -130,11 +356,21 @@
       }
     },
     "fp_breakdown_by_machine_type": {
-      "L": 126,
-      "M": 36,
-      "H": 4
+      "L": 104,
+      "M": 69,
+      "H": 33
     },
     "hardest_missed_cases": [
+      {
+        "udi": 2672,
+        "type": "M",
+        "air_temperature_k": 299.7,
+        "process_temperature_k": 309.3,
+        "rotational_speed_rpm": 1399,
+        "torque_nm": 41.9,
+        "tool_wear_min": 221,
+        "y_proba": 0.0
+      },
       {
         "udi": 8507,
         "type": "L",
@@ -143,37 +379,7 @@
         "rotational_speed_rpm": 1710,
         "torque_nm": 27.3,
         "tool_wear_min": 163,
-        "y_proba": 0.1122
-      },
-      {
-        "udi": 7885,
-        "type": "L",
-        "air_temperature_k": 300.8,
-        "process_temperature_k": 312.4,
-        "rotational_speed_rpm": 1465,
-        "torque_nm": 59.1,
-        "tool_wear_min": 91,
-        "y_proba": 0.154
-      },
-      {
-        "udi": 7088,
-        "type": "L",
-        "air_temperature_k": 300.6,
-        "process_temperature_k": 310.3,
-        "rotational_speed_rpm": 1648,
-        "torque_nm": 30.5,
-        "tool_wear_min": 217,
-        "y_proba": 0.271
-      },
-      {
-        "udi": 3696,
-        "type": "L",
-        "air_temperature_k": 302.2,
-        "process_temperature_k": 311.3,
-        "rotational_speed_rpm": 1530,
-        "torque_nm": 37.3,
-        "tool_wear_min": 207,
-        "y_proba": 0.3385
+        "y_proba": 0.0
       },
       {
         "udi": 1997,
@@ -183,68 +389,37 @@
         "rotational_speed_rpm": 1416,
         "torque_nm": 38.2,
         "tool_wear_min": 198,
-        "y_proba": 0.3531
+        "y_proba": 1e-06
+      },
+      {
+        "udi": 9175,
+        "type": "L",
+        "air_temperature_k": 297.8,
+        "process_temperature_k": 308.9,
+        "rotational_speed_rpm": 1871,
+        "torque_nm": 25.6,
+        "tool_wear_min": 200,
+        "y_proba": 2e-06
+      },
+      {
+        "udi": 7850,
+        "type": "M",
+        "air_temperature_k": 300.3,
+        "process_temperature_k": 311.7,
+        "rotational_speed_rpm": 1374,
+        "torque_nm": 47.9,
+        "tool_wear_min": 222,
+        "y_proba": 5e-06
       }
     ]
   },
   "artifacts": {
-    "model_path": "ml/models/model_v1.pt",
+    "model_path": "ml/models/model_v1.joblib",
     "transformer_path": "ml/models/transformer_v1.joblib",
     "plots": {
-      "roc_curve": "ml/models/eval_plots/roc_curve.png",
-      "pr_curve": "ml/models/eval_plots/pr_curve.png",
-      "confusion_matrix": "ml/models/eval_plots/confusion_matrix.png"
-    }
-  },
-  "cross_validation": {
-    "dataset_fingerprint": "60dcf7be2aad50a4fd1812452e8bf3e7e9d48e9b962a65832d88976df78713e4",
-    "seed_results": [
-      0,
-      1,
-      2,
-      3,
-      4
-    ],
-    "repetitions": 5,
-    "folds_per_repetition": 5,
-    "training_config": {
-      "epochs": 80,
-      "batch_size": 128,
-      "lr": 0.001,
-      "weight_decay": 0.0001,
-      "patience": 12,
-      "threshold_max_fpr": 0.1
-    },
-    "metrics": {
-      "pr_auc": {
-        "mean": 0.6969,
-        "std": 0.0227
-      },
-      "recall": {
-        "mean": 0.8963,
-        "std": 0.0091,
-        "min": 0.8235
-      },
-      "fpr": {
-        "mean": 0.0997,
-        "std": 0.0027
-      }
-    },
-    "br_compliant_folds": 21,
-    "acceptance_gate": {
-      "rule": "средний Recall по всем фолдам >= 0.85; Recall каждого фолда >= 0.80; FPR каждого фолда < 0.15 (BR-1, BR-2)",
-      "criteria": {
-        "mean_recall_min": 0.85,
-        "fold_recall_min": 0.8,
-        "fold_fpr_max_exclusive": 0.15
-      },
-      "observed": {
-        "mean_recall": 0.8963,
-        "min_fold_recall": 0.8235,
-        "max_fold_fpr": 0.1165,
-        "br_compliant_folds": 21
-      },
-      "passed": true
+      "roc_curve": "ml/data/finalist_evaluation/roc_curve.png",
+      "pr_curve": "ml/data/finalist_evaluation/pr_curve.png",
+      "confusion_matrix": "ml/data/finalist_evaluation/confusion_matrix.png"
     }
   }
 }

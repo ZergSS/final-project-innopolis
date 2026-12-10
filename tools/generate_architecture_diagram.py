@@ -237,7 +237,7 @@ def build_diagram() -> None:
     draw_panel(ax, 2, 24.5, 96, 12, "5. Сервинг модели (REST API)", C_SERVE)
     b_reg = draw_box(
         ax, 5, 25.9, 24, 6.8,
-        "Реестр моделей\nml/models/: model_v1.pt ·\ntransformer_v1.joblib · metadata_v1.json",
+        "Реестр моделей\nml/models/: model_v1.joblib ·\ntransformer_v1.joblib · metadata_v1.json",
         C_SERVE,
         fontsize=8.4,
     )
