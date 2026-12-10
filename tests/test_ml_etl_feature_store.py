@@ -269,6 +269,17 @@ def test_error_analysis_uses_unrounded_probabilities_for_tiny_threshold() -> Non
     assert report["false_positives_count"] == 1
 
 
+def test_metrics_preserve_tiny_threshold_without_rounding() -> None:
+    """Метрики хранят рабочий порог как есть, а не 0.0 после округления."""
+    y_true = np.array([1, 0, 0])
+    y_proba = np.array([1e-6, 3e-5, 1e-7])
+
+    metrics = compute_classification_metrics(y_true, y_proba, threshold=2.5e-5)
+
+    assert metrics.threshold == 2.5e-5
+    assert (metrics.tp, metrics.fn, metrics.fp, metrics.tn) == (0, 1, 1, 1)
+
+
 def test_business_threshold_and_error_analysis(
     synthetic_ai4i_csv: Path,
     trained_artifacts: dict[str, Any],

@@ -63,7 +63,9 @@ def compute_classification_metrics(
     f1 = float(f1_score(y_true_arr, y_pred, zero_division=0))
 
     return EvaluationMetrics(
-        threshold=round(float(threshold), 4),
+        # Порог хранится без округления: при рабочем пороге ~2.6e-05 округление
+        # до 4 знаков записывает в метрики 0.0 и расходится с gate и serving.
+        threshold=float(threshold),
         roc_auc=round(float(roc_auc_score(y_true_arr, y_proba_arr)), 4),
         pr_auc=round(float(average_precision_score(y_true_arr, y_proba_arr)), 4),
         recall=round(rec, 4),
