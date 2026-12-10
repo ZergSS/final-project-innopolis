@@ -29,6 +29,9 @@ dependencies = [
     "ucimlrepo>=0.0.7",
     "uvicorn>=0.54.0",
     "alembic>=1.20.1",
+    "optuna>=5.1.0",
+    "lightgbm>=4.7.0",
+    "pytorch-tabnet>=4.1.0",
 ]
 
 [dependency-groups]
