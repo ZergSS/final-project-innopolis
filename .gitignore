@@ -22,3 +22,4 @@ ml/data/*
 __pycache__/
 *.py[cod]
 !ml/data/*.json
+.vscode
