@@ -1,8 +1,8 @@
 """Сервис инференса модели AI4I 2020 Predictive Maintenance.
 
-Обслуживает артефакты `model_v2.joblib`, `transformer_v2.joblib` и `metadata_v2.json`
-(sklearn-пайплайн — финалист бенчмарка). Артефакты v1 (`model_v1.pt`, PyTorch MLP)
-поддерживаются тем же классом: бэкенд берётся из поля `backend` в metadata.
+Обслуживает артефакты `model_v1.joblib`, `transformer_v1.joblib` и `metadata_v1.json`
+(sklearn-пайплайн — финалист бенчмарка). PyTorch-baseline (`baseline_mlp.pt`)
+поддерживается тем же классом: бэкенд берётся из поля `backend` в metadata.
 Сервис валидирует целостность артефактов и выдаёт вероятность отказа в реальном
 времени (< 50 мс).
 """
@@ -20,9 +20,9 @@ import torch
 
 from ml.config import (
     DEFAULT_WARNING_RATIO,
-    SERVING_METADATA_PATH,
-    SERVING_MODEL_PATH,
-    SERVING_TRANSFORMER_PATH,
+    METADATA_PATH,
+    MODEL_PATH,
+    TRANSFORMER_PATH,
 )
 from ml.train import DefaultBinaryClassifier
 
@@ -54,9 +54,9 @@ class InferenceService:
 
     def __init__(
         self,
-        model_path: Path = SERVING_MODEL_PATH,
-        transformer_path: Path = SERVING_TRANSFORMER_PATH,
-        metadata_path: Path = SERVING_METADATA_PATH,
+        model_path: Path = MODEL_PATH,
+        transformer_path: Path = TRANSFORMER_PATH,
+        metadata_path: Path = METADATA_PATH,
         device: str | None = None,
     ) -> None:
         self.model_path = Path(model_path)
@@ -72,7 +72,7 @@ class InferenceService:
         self.backend: str = "sklearn"
         self.threshold: float = 0.5
         self.warning_ratio: float = DEFAULT_WARNING_RATIO
-        self.model_version: str = "v2"
+        self.model_version: str = "v1"
 
         self.load_artifacts()
 
@@ -82,8 +82,8 @@ class InferenceService:
             if not artifact.exists():
                 raise FileNotFoundError(
                     f"Не найден артефакт модели: {artifact}. "
-                    "Выполните `python -m ml.train` (v1) или "
-                    "`python -m ml.experiments --export-finalist` (v2)."
+                    "Выполните `python -m ml.experiments --export-finalist` "
+                    "(модель) или `python -m ml.train` (baseline)."
                 )
 
         self.metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))

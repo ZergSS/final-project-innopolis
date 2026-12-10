@@ -20,16 +20,16 @@ HOLDOUT_SEED: int = 42
 RANDOM_SEED: int = HOLDOUT_SEED
 DEFAULT_WARNING_RATIO: float = 0.5
 
-MODEL_PATH: Path = MODELS_DIR / f"model_{MODEL_VERSION}.pt"
+# Артефакты, которые обслуживает сервис инференса: финалист бенчмарка (sklearn-пайплайн).
+MODEL_PATH: Path = MODELS_DIR / f"model_{MODEL_VERSION}.joblib"
 TRANSFORMER_PATH: Path = MODELS_DIR / f"transformer_{MODEL_VERSION}.joblib"
 METADATA_PATH: Path = MODELS_DIR / f"metadata_{MODEL_VERSION}.json"
 
-# Модель, которую обслуживает сервис инференса: финалист бенчмарка (sklearn-пайплайн).
-# Артефакты v1 (PyTorch MLP) остаются воспроизводимыми через `python -m ml.train`.
-SERVING_MODEL_VERSION: str = "v2"
-SERVING_MODEL_PATH: Path = MODELS_DIR / f"model_{SERVING_MODEL_VERSION}.joblib"
-SERVING_TRANSFORMER_PATH: Path = MODELS_DIR / f"transformer_{SERVING_MODEL_VERSION}.joblib"
-SERVING_METADATA_PATH: Path = MODELS_DIR / f"metadata_{SERVING_MODEL_VERSION}.json"
+# Baseline PyTorch MLP воспроизводится отдельными файлами и в сервинге не участвует.
+BASELINE_MODEL_VERSION: str = "baseline"
+BASELINE_MODEL_PATH: Path = MODELS_DIR / "baseline_mlp.pt"
+BASELINE_TRANSFORMER_PATH: Path = MODELS_DIR / "baseline_transformer.joblib"
+BASELINE_METADATA_PATH: Path = MODELS_DIR / "baseline_metadata.json"
 
 TYPE_ORDINAL_MAP: dict[str, int] = {"L": 0, "M": 1, "H": 2}
 

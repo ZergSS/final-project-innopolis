@@ -341,7 +341,7 @@ def test_sklearn_backend_serves_metadata_threshold(
     synthetic_ai4i_csv: Path,
     tmp_path: Path,
 ) -> None:
-    """Сервис обслуживает sklearn-артефакты v2 и применяет порог из metadata."""
+    """Сервис обслуживает sklearn-артефакты v1 и применяет порог из metadata."""
     X_train, _, _, y_train, _, _, test_meta = load_prepared_split(
         csv_path=synthetic_ai4i_csv
     )
@@ -349,15 +349,15 @@ def test_sklearn_backend_serves_metadata_threshold(
     model = HistGradientBoostingClassifier(random_state=42, max_iter=60)
     model.fit(X_train.to_numpy(dtype=np.float64), y_train)
 
-    model_path = tmp_path / "model_v2.joblib"
-    transformer_path = tmp_path / "transformer_v2.joblib"
-    metadata_path = tmp_path / "metadata_v2.json"
+    model_path = tmp_path / "model_v1.joblib"
+    transformer_path = tmp_path / "transformer_v1.joblib"
+    metadata_path = tmp_path / "metadata_v1.json"
     joblib.dump(model, model_path)
     joblib.dump(builder, transformer_path)
     metadata_path.write_text(
         json.dumps(
             {
-                "model_version": "v2",
+                "model_version": "v1",
                 "backend": "sklearn",
                 "threshold": 0.4,
                 "warning_ratio": 0.5,
@@ -390,7 +390,7 @@ def test_sklearn_backend_serves_metadata_threshold(
     )
     assert prediction["failure_probability"] == pytest.approx(expected, abs=1e-12)
     assert prediction["predicted_failure"] == int(expected >= 0.4)
-    assert prediction["model_version"] == "v2"
+    assert prediction["model_version"] == "v1"
 
 
 def test_br3_single_request_latency_under_limit(
@@ -405,15 +405,15 @@ def test_br3_single_request_latency_under_limit(
     model = HistGradientBoostingClassifier(random_state=42, max_iter=60)
     model.fit(X_train.to_numpy(dtype=np.float64), y_train)
 
-    model_path = tmp_path / "model_v2.joblib"
-    transformer_path = tmp_path / "transformer_v2.joblib"
-    metadata_path = tmp_path / "metadata_v2.json"
+    model_path = tmp_path / "model_v1.joblib"
+    transformer_path = tmp_path / "transformer_v1.joblib"
+    metadata_path = tmp_path / "metadata_v1.json"
     joblib.dump(model, model_path)
     joblib.dump(builder, transformer_path)
     metadata_path.write_text(
         json.dumps(
             {
-                "model_version": "v2",
+                "model_version": "v1",
                 "backend": "sklearn",
                 "threshold": 0.4,
                 "warning_ratio": 0.5,

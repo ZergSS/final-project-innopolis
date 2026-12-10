@@ -38,10 +38,21 @@ class Settings(BaseSettings):
     kafka_consumer_group: str = "ai4i-inference-workers"
     kafka_enabled: bool = True
 
-    # Пути к версионированным артефактам модели
-    model_path: Path = Path("ml/models/model_v2.joblib")
-    transformer_path: Path = Path("ml/models/transformer_v2.joblib")
-    metadata_path: Path = Path("ml/models/metadata_v2.json")
+    # Пути к артефактам модели
+    model_path: Path = Path("ml/models/model_v1.joblib")
+    transformer_path: Path = Path("ml/models/transformer_v1.joblib")
+    metadata_path: Path = Path("ml/models/metadata_v1.json")
+
+    @property
+    def serving_model_path(self) -> Path:
+        """Путь к обслуживаемому артефакту модели.
+
+        Бэкенд определяется полем `backend` в metadata, поэтому устаревшее `.pt`
+        в MODEL_PATH разрешается в соседний `.joblib` с тем же именем.
+        """
+        if self.model_path.suffix == ".pt":
+            return self.model_path.with_suffix(".joblib")
+        return self.model_path
 
 
 @lru_cache

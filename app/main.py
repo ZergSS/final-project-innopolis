@@ -74,7 +74,7 @@ class AppLifespan:
             state.inference_service = await loop.run_in_executor(
                 None,
                 lambda: InferenceService(
-                    model_path=settings.model_path,
+                    model_path=settings.serving_model_path,
                     transformer_path=settings.transformer_path,
                     metadata_path=settings.metadata_path,
                 ),

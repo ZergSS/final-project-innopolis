@@ -36,29 +36,29 @@ logger = logging.getLogger("ml.train")
 # Импорт проектных модулей с сохранением совместимости контрактов репозитория
 try:
     from ml.config import (
+        BASELINE_METADATA_PATH,
+        BASELINE_MODEL_PATH,
+        BASELINE_MODEL_VERSION,
+        BASELINE_TRANSFORMER_PATH,
         DATASET_MANIFEST_PATH,
         DATASET_PATH,
         DEFAULT_WARNING_RATIO,
         HOLDOUT_SEED,
-        METADATA_PATH,
-        MODEL_PATH,
-        MODEL_VERSION,
         MODELS_DIR,
         RANDOM_SEED,
-        TRANSFORMER_PATH,
     )
 except ImportError:
     RANDOM_SEED = 42
     HOLDOUT_SEED = RANDOM_SEED
-    MODEL_VERSION = "v1"
+    BASELINE_MODEL_VERSION = "baseline"
     DEFAULT_WARNING_RATIO = 0.5
     CLEAN_DATASET_PATH = Path("data/processed/clean.csv")
     DATASET_PATH = CLEAN_DATASET_PATH
     DATASET_MANIFEST_PATH = Path("ml/data/dataset_manifest.json")
     MODELS_DIR = Path("ml/models")
-    MODEL_PATH = MODELS_DIR / "model_v1.pt"
-    TRANSFORMER_PATH = MODELS_DIR / "transformer_v1.joblib"
-    METADATA_PATH = MODELS_DIR / "metadata_v1.json"
+    BASELINE_MODEL_PATH = MODELS_DIR / "baseline_mlp.pt"
+    BASELINE_TRANSFORMER_PATH = MODELS_DIR / "baseline_transformer.joblib"
+    BASELINE_METADATA_PATH = MODELS_DIR / "baseline_metadata.json"
 
 try:
     from ml.features import FeatureTransformer
@@ -100,9 +100,8 @@ CV_FOLDS = 5
 # Требования задания (docs/01_requirements.md, BR-1 и BR-2).
 BR1_MIN_RECALL = 0.85
 BR2_MAX_FPR = 0.15
-# Бюджет FPR при выборе порога на validation: запас 5 п.п. к BR-2, чтобы сдвиг
-# распределения validation→test не выводил FPR фолда за требование 0.15.
-THRESHOLD_SELECTION_MAX_FPR = 0.10
+# Бюджет FPR при выборе порога на validation — ровно BR-2 (FPR < 0.15).
+THRESHOLD_SELECTION_MAX_FPR = BR2_MAX_FPR
 # Gate допуска модели: средний Recall и нижняя граница по фолдам на 25 фолдах.
 GATE_MIN_MEAN_RECALL = 0.85
 GATE_MIN_FOLD_RECALL = 0.80
@@ -346,9 +345,9 @@ def fit_model_with_validation(
 
 def train_pipeline(
     dataset_path: Path = DATASET_PATH,
-    model_path: Path = MODEL_PATH,
-    transformer_path: Path = TRANSFORMER_PATH,
-    metadata_path: Path = METADATA_PATH,
+    model_path: Path = BASELINE_MODEL_PATH,
+    transformer_path: Path = BASELINE_TRANSFORMER_PATH,
+    metadata_path: Path = BASELINE_METADATA_PATH,
     plots_dir: Path = MODELS_DIR / "eval_plots",
     epochs: int = 80,
     batch_size: int = 128,
@@ -397,7 +396,7 @@ def train_pipeline(
     X_test = np.asarray(transformer.transform(df_test), dtype=np.float32)
 
     # Выбор порога по бизнес-критерию на валидационной выборке.
-    # Бюджет FPR 0.10 — запас 5 п.п. к BR-2 (< 0.15). Тест не используется.
+    # Бюджет FPR — BR-2 (< 0.15). Тест не используется.
     searched_threshold, val_threshold_metrics = select_business_threshold(
         y_val, val_proba, min_recall=0.85, max_fpr=threshold_max_fpr, target_threshold=0.70
     )
@@ -408,7 +407,7 @@ def train_pipeline(
         if fixed_business_threshold is not None
         else (
             f"Порог {searched_threshold} выбран на валидации как максимальный recall при "
-            f"FPR <= {threshold_max_fpr} (запас к требованию BR-2 < {BR2_MAX_FPR}), val recall="
+            f"FPR < {threshold_max_fpr} (BR-2), val recall="
             f"{val_threshold_metrics.get('recall')}, val FPR={val_threshold_metrics.get('fpr')}. "
             "Тестовая выборка для выбора порога не использовалась."
         )
@@ -445,7 +444,7 @@ def train_pipeline(
     joblib.dump(transformer, transformer_path)
 
     metadata: dict[str, Any] = {
-        "model_version": MODEL_VERSION,
+        "model_version": BASELINE_MODEL_VERSION,
         "architecture": model.__class__.__name__,
         "input_dim": input_dim,
         "features": FEATURE_COLUMNS,
@@ -783,7 +782,7 @@ def run_training_suite(
     holdout_metadata["meets_all_business_requirements"] = bool(
         holdout_br and holdout_metadata["inference_latency_ms"] < 50.0
     )
-    METADATA_PATH.write_text(
+    BASELINE_METADATA_PATH.write_text(
         json.dumps(holdout_metadata, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )

@@ -37,10 +37,10 @@ from ml.baseline import (
 from ml.config import (
     DEFAULT_WARNING_RATIO,
     HOLDOUT_SEED,
-    SERVING_METADATA_PATH,
-    SERVING_MODEL_PATH,
-    SERVING_MODEL_VERSION,
-    SERVING_TRANSFORMER_PATH,
+    METADATA_PATH,
+    MODEL_PATH,
+    MODEL_VERSION,
+    TRANSFORMER_PATH,
 )
 from ml.evaluate import evaluate_binary_classifier
 from ml.features import BenchmarkFeatureBuilder
@@ -64,9 +64,8 @@ TABNET_FIT_PARAMS: dict[str, int | bool] = {
 TUNABLE_ALGORITHMS = ("RandomForest", "LightGBM", "HistGradientBoosting")
 TUNING_FOLDS = 5
 DEFAULT_OPTUNA_TRIALS = 50
-# Бюджет FPR при выборе порога на внутренней валидации: запас 5 п.п. к BR-2 (< 0.15),
-# чтобы сдвиг распределения validation→test не выводил FPR фолда за требование.
-VALIDATION_MAX_FPR = 0.10
+# Бюджет FPR при выборе порога на внутренней валидации — ровно BR-2 (< 0.15).
+VALIDATION_MAX_FPR = 0.15
 GATE_SEEDS = (42, 43, 44, 45, 46)
 
 
@@ -585,10 +584,10 @@ def select_validation_threshold(
         false_positive = int(np.sum(predictions & (labels == 0)))
         recall = true_positive / positive_count
         fpr = false_positive / negative_count
-        if fpr <= max_fpr:
+        if fpr < max_fpr:
             valid.append((recall, float(threshold), fpr, true_positive, false_positive))
     if not valid:
-        raise ValueError(f"На validation нет порога с FPR <= {max_fpr:.4f}.")
+        raise ValueError(f"На validation нет порога с FPR < {max_fpr:.4f}.")
     recall, threshold, fpr, true_positive, false_positive = max(
         valid,
         key=lambda item: (item[0], item[1]),
@@ -788,7 +787,7 @@ def run_finalist_evaluation(
         "best_params": winner["best_params"],
         "selection_rule": report["tuning_protocol"]["winner_rule"],
         "threshold_rule": (
-            "maximum validation Recall subject to FPR <= 0.10 (запас 5 п.п. к BR-2 < 0.15); "
+            "maximum validation Recall subject to FPR < 0.15 (BR-2); "
             "ties choose the higher threshold"
         ),
         "threshold": threshold,
@@ -879,8 +878,8 @@ def run_finalist_gate(
         "folds_per_seed": 5,
         "outer_test_fold_count": len(fold_results),
         "threshold_rule": (
-            "maximum inner-validation Recall subject to FPR <= 0.10 "
-            "(запас 5 п.п. к BR-2 < 0.15); ties choose higher threshold"
+            "maximum inner-validation Recall subject to FPR < 0.15 (BR-2); "
+            "ties choose higher threshold"
         ),
         "criteria": {
             "mean_recall_min": 0.85,
@@ -986,12 +985,12 @@ def run_all_experiments(
 
 def export_finalist_artifacts(
     *,
-    model_path: Path = SERVING_MODEL_PATH,
-    transformer_path: Path = SERVING_TRANSFORMER_PATH,
-    metadata_path: Path = SERVING_METADATA_PATH,
+    model_path: Path = MODEL_PATH,
+    transformer_path: Path = TRANSFORMER_PATH,
+    metadata_path: Path = METADATA_PATH,
     report_path: Path = PROJECT_ROOT / "ml/data/experiments_report.json",
 ) -> dict[str, Any]:
-    """Обучает финалиста на train и сохраняет артефакты v2 для сервиса инференса.
+    """Обучает финалиста на train и сохраняет артефакты для сервиса инференса.
 
     Метрики holdout не пересчитываются: они берутся из отчёта, где тест был
     использован ровно один раз. Validation нужна только для порога — этого
@@ -1060,7 +1059,7 @@ def export_finalist_artifacts(
     joblib.dump(builder, transformer_path)
 
     metadata: dict[str, Any] = {
-        "model_version": SERVING_MODEL_VERSION,
+        "model_version": MODEL_VERSION,
         "backend": "sklearn",
         "architecture": estimator.__class__.__name__,
         "input_dim": len(FEATURE_COLS),
@@ -1099,7 +1098,7 @@ def export_finalist_artifacts(
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
 
     logger.info(
-        "Артефакты v2 сохранены | %s | Порог=%.3e | Recall=%.4f | FPR=%.4f | Latency=%.3f мс",
+        "Артефакты сохранены | %s | Порог=%.3e | Recall=%.4f | FPR=%.4f | Latency=%.3f мс",
         algorithm,
         threshold,
         holdout_metrics["recall"],
@@ -1125,7 +1124,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--export-finalist",
         action="store_true",
-        help="Собрать артефакты serving (model_v2.joblib) из пройденного gate и отчёта.",
+        help="Собрать артефакты serving (model_v1.joblib) из пройденного gate и отчёта.",
     )
     args = parser.parse_args()
     if args.export_finalist:

@@ -182,7 +182,7 @@ async def test_health_and_model_info_endpoints(
     info_res = await api_client.get("/api/v1/model/info")
     assert info_res.status_code == 200
     body = info_res.json()
-    assert body["model_version"] == "v1"
+    assert body["model_version"] == "baseline"
     assert body["threshold"] == pytest.approx(0.70)
     assert body["warning_ratio"] == pytest.approx(0.5)
 

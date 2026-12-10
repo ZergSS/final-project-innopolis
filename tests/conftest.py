@@ -70,9 +70,9 @@ def trained_artifacts(
 ) -> dict[str, Any]:
     """Обучает модель во временной директории один раз на тестовую сессию."""
     out_dir = tmp_path_factory.mktemp("artifacts")
-    model_path = out_dir / "model_v1.pt"
-    transformer_path = out_dir / "transformer_v1.joblib"
-    metadata_path = out_dir / "metadata_v1.json"
+    model_path = out_dir / "baseline_mlp.pt"
+    transformer_path = out_dir / "baseline_transformer.joblib"
+    metadata_path = out_dir / "baseline_metadata.json"
 
     metadata = train_pipeline(
         dataset_path=synthetic_ai4i_csv,
