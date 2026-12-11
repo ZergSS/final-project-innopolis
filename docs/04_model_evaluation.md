@@ -4,6 +4,7 @@
 **Требования:** `docs/01_requirements.md` — BR-1 Recall ≥ 0.85, BR-2 FPR < 0.15, BR-3 latency < 50 мс.
 **Источник чисел:** `ml/models/metadata_v1.json`, `ml/data/experiments_report.json`, графики — `ml/models/eval_plots/`, `ml/data/finalist_evaluation/`.
 **Воспроизведение:** `.venv/bin/python -m ml.experiments` (скрининг и tuning), `python -m ml.experiments --tune`, затем оценка финалиста и сборка артефактов `python -m ml.experiments --export-finalist`.
+**Сохранённые рисунки финальной модели:** `docs/figures/pr_curve.png`, `docs/figures/roc_curve.png`, `docs/figures/confusion_matrix.png` — те же файлы встроены в `docs/AI4I_Технический_отчёт.docx` (порог 7.82e-06, PR-AUC 0.8922, Recall 0.9265).
 
 ## 1. Данные и разбиение
 
