@@ -153,12 +153,12 @@ def build_diagram() -> None:
     draw_panel(ax, 2, 88.5, 96, 11, "1. Источники данных", C_SRC)
     b_csv = draw_box(
         ax, 5, 89.9, 26, 5.7,
-        "AI4I 2020 CSV\n10 000 записей · 6 признаков\nml/data/ai4i2020.csv",
+        "AI4I 2020 CSV\n10 000 записей · 9 признаков\nml/data/ai4i2020.csv",
         C_SRC,
     )
     b_sim = draw_box(
         ax, 34.5, 89.9, 27, 5.7,
-        "Симулятор парка станков\n10 станков · шаг 2 мин\nsimulator/worker.py",
+        "Симулятор парка станков\n10 станков · шаг 2 с\nsimulator/worker.py",
         C_SRC,
     )
     b_sens = draw_box(
@@ -201,7 +201,7 @@ def build_diagram() -> None:
     )
     b_redis = draw_box(
         ax, 69, 58.9, 26, 8.6,
-        "Redis · Online Feature Store\n\nматериализация признаков\nPython API чтения",
+        "Redis · Online Feature Store\n\nзапись после /telemetry\nчтение GET /feature-store/{id}",
         C_STORE,
         fontsize=8.8,
     )
@@ -222,7 +222,7 @@ def build_diagram() -> None:
     )
     b_train = draw_box(
         ax, 51, 40.9, 20, 9.4,
-        "Обучение PyTorch\n\nMLP 64→32→1\nBCEWithLogits\n+ pos_weight",
+        "Обучение финалиста\n\nHistGradientBoosting\nOptuna на shortlist\nпорог на validation",
         C_ML,
         fontsize=8.8,
     )
@@ -270,13 +270,13 @@ def build_diagram() -> None:
     )
     b_retrain = draw_box(
         ax, 53, 10.0, 21, 7.6,
-        "Непрерывное обучение\nml/train.py\n\nretrain → hot reload\n(еженедельно)",
+        "Переобучение\nml/experiments.py\n\nretrain → export\n(вручную)",
         C_CONSUMER,
         fontsize=8.8,
     )
     b_mon = draw_box(
         ax, 77, 10.0, 18, 7.6,
-        "Мониторинг\n\nлоги · метрики\nмодели ·\ndrift-контроль",
+        "Мониторинг\n\nлоги · метрики\n(дрейф — вручную)",
         C_CONSUMER,
         fontsize=8.8,
     )
@@ -315,8 +315,9 @@ def build_diagram() -> None:
     draw_arrow(ax, right(b_feat), left(b_train))
     draw_arrow(ax, right(b_train), left(b_eval))
 
-    # Feature store
+    # Feature store: чтение в инференсе и запись из API
     draw_arrow(ax, bottom(b_redis), (b_inf[0] + b_inf[2] - 3, b_inf[1] + b_inf[3]), rad=0.12)
+    draw_arrow(ax, right(b_redis), (b_api[0] + b_api[2] - 8, b_api[1] + b_api[3]), rad=-0.18)
 
     # Реестр → инференс
     draw_arrow(ax, right(b_reg), left(b_inf))

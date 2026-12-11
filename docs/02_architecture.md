@@ -49,7 +49,7 @@ flowchart TB
     end
 
     subgraph ONLINE["3. Online Feature Store"]
-        REDIS["Redis<br/>снимок телеметрии и прогноза<br/>отдельное чтение по equipment_id"]
+        REDIS["Redis<br/>снимок телеметрии и прогноза<br/>запись после /telemetry<br/>чтение GET /feature-store/{id}"]
     end
 
     subgraph PROC["4. Компоненты обработки данных"]
@@ -59,11 +59,11 @@ flowchart TB
     end
 
     subgraph MLC["5. ML-компоненты: обучение"]
-        FEAT["FeatureTransformer<br/>ordinal Type + StandardScaler<br/>(fit только на train)"]
-        TRAIN["Обучение PyTorch MLP<br/>ml/train.py<br/>BCEWithLogitsLoss + pos_weight"]
-        EXP["Эксперименты и baseline<br/>CV + подбор гиперпараметров"]
+        FEAT["FeatureTransformer<br/>ordinal Type + StandardScaler<br/>9 признаков, fit только на train"]
+        TRAIN["Финалист HGB<br/>ml/experiments.py --tune<br/>HistGradientBoosting + Optuna"]
+        EXP["Скрининг 7 семейств<br/>5-fold PR-AUC + shortlist<br/>«лучший минус std»"]
         EVAL["Оценка модели<br/>ROC-AUC, PR-AUC, F1,<br/>Recall, FPR, анализ ошибок"]
-        REG["Реестр моделей<br/>ml/models/: model_v1.pt,<br/>transformer_v1.joblib, metadata_v1.json"]
+        REG["Реестр моделей<br/>ml/models/: model_v1.joblib,<br/>transformer_v1.joblib, metadata_v1.json"]
     end
 
     subgraph SERVE["6. API-сервис (Compose service api)"]
@@ -141,7 +141,7 @@ flowchart TB
 
 | Компонент | Файл | Назначение |
 |---|---|---|
-| Датасет AI4I 2020 | `ml/data/ai4i2020.csv` | 10 000 записей, 6 признаков, целевая `Machine failure` (3.39% отказов) |
+| Датасет AI4I 2020 | `ml/data/ai4i2020.csv` | 10 000 записей, 6 входных признаков (9 после feature engineering), целевая `Machine failure` (3.39% отказов) |
 | Загрузчик датасета | [`ml/download_data.py`](../ml/download_data.py) | Автоматическая загрузка/генерация при отсутствии файла |
 | Симулятор парка | [`simulator/worker.py`](../simulator/worker.py) | 10 станков, физика Ornstein–Uhlenbeck + износ инструмента, инъекция аномалий |
 | Реальные датчики | — | Промышленный контур (целевая интеграция) |
@@ -179,11 +179,11 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 
 | Компонент | Файл | Назначение |
 |---|---|---|
-| Препроцессинг | [`ml/features.py`](../ml/features.py) | `FeatureTransformer`: ordinal encoding `Type`, `StandardScaler` (fit только на train) |
-| Датасет | [`ml/dataset.py`](../ml/dataset.py) | PyTorch `Dataset`/`DataLoader` |
-| Архитектура | [`ml/model.py`](../ml/model.py) | MLP `BinaryClassifier`, возвращает логиты |
-| Обучение | [`ml/train.py`](../ml/train.py) | Повторная 5-fold Stratified CV, подбор порога на validation, фиксированный holdout seed 42, сохранение артефактов |
-| Оценка | [`ml/evaluate.py`](../ml/evaluate.py) | ROC-AUC, PR-AUC, F1, кривые ROC/PR, анализ ошибок |
+| Препроцессинг | [`ml/features.py`](../ml/features.py) | `FeatureTransformer`: ordinal encoding `Type`, `StandardScaler` (fit только на train), 9 признаков |
+| Модель serving | [`ml/experiments.py`](../ml/experiments.py) | `HistGradientBoostingClassifier` в `Pipeline` с `FeatureTransformer`; артефакт `model_v1.joblib` |
+| Обучение | [`ml/experiments.py`](../ml/experiments.py) | Скрининг 7 семейств, shortlist «лучший минус std», Optuna на train, порог на validation при FPR < 0.15, holdout один раз |
+| Оценка | [`ml/evaluate.py`](../ml/evaluate.py) | ROC-AUC, PR-AUC, F1, кривые ROC/PR, анализ ошибок и ДИ (bootstrap) |
+| Baseline | [`ml/model.py`](../ml/model.py), [`ml/dataset.py`](../ml/dataset.py), [`ml/train.py`](../ml/train.py) | PyTorch MLP `BinaryClassifier` + `BCEWithLogitsLoss(pos_weight)`: воспроизводимый baseline, не обслуживается |
 | Реестр моделей | `ml/models/` | `model_v1.joblib`, `transformer_v1.joblib`, `metadata_v1.json` (serving); `baseline_*` — PyTorch-baseline |
 | Инференс | [`ml/inference.py`](../ml/inference.py) | `InferenceService`: загрузка артефактов, `predict`, `predict_proba` |
 
@@ -206,7 +206,7 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 `GET /equipment/{id}/predictions`, `GET /model/info`, `POST /model/reload`,
 `GET /feature-store/{equipment_id}`, `GET /healthz`, `GET /readyz`.
 
-**Неблокирующий инференс:** PyTorch-вызов выполняется через `loop.run_in_executor`,
+**Неблокирующий инференс:** синхронный вызов `predict_proba` sklearn-модели выполняется через `loop.run_in_executor`,
 что исключает блокировку event loop.
 
 ### 3.6 Потребители
@@ -233,7 +233,7 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 | Слой | Технологии |
 |---|---|
 | Язык | **Python 3.13** |
-| ML | **PyTorch** 2.x, **scikit-learn**, pandas, numpy, joblib |
+| ML | **scikit-learn** (serving: HistGradientBoosting), Optuna, pandas, numpy, joblib; **PyTorch** 2.x — только baseline |
 | Backend | **FastAPI**, Uvicorn, **Pydantic v2**, pydantic-settings |
 | БД | **PostgreSQL 16**, **SQLAlchemy 2.0 (asyncio)**, asyncpg, **Alembic** |
 | Потоки | **Kafka / Redpanda**, `aiokafka`, kafka-ui |
@@ -253,15 +253,13 @@ Producer алертов и Consumer телеметрии входят в `KafkaE
 ai4i2020.csv
   → ETL: raw.ai4i_raw → cleaned.ai4i_clean → features (PostgreSQL)
   → data/processed/clean.csv
-  → ml.train читает очищенный CSV
-  → 5-fold Stratified CV (повторяется для seed из --seed/--splits)
-  → В каждом фолде: внутреннее train / val, внешний test только для оценки
+  → Фиксированный split 64/16/20 (seed 42) + 5-fold CV на train
   → FeatureTransformer.fit(train)          # анти-leakage
-  → PyTorch MLP + BCEWithLogitsLoss(pos_weight), early stopping по val_loss
-  → Подбор порога по бизнес-критерию только на val
-  → Агрегаты PR-AUC / Recall / FPR и критерий допуска по 5+ фолдам
-  → Финальная публикационная оценка на фиксированном holdout 64/16/20 (seed 42)
-  → Сохранение: baseline_mlp.pt, baseline_transformer.joblib, baseline_metadata.json
+  → Скрининг 7 семейств → shortlist «лучший минус std» → Optuna на train
+  → HistGradientBoosting: обучение и выбор порога по BR-2 только на validation
+  → Однократная оценка на holdout + gate 5×5 (диагностика, не блокирует)
+  → Сохранение: model_v1.joblib, transformer_v1.joblib, metadata_v1.json
+  → PyTorch-baseline: baseline_mlp.pt, baseline_transformer.joblib, baseline_metadata.json
 ```
 
 ETL и обучение используют один `CLEAN_DATASET_PATH` из `ml/config.py`. Обучение
@@ -305,9 +303,9 @@ uv run python -m ml.train (ручное переобучение и сохран
 |---|---|---|---|
 | ADR-1 | Базовый слой — только сырые признаки; производные — отдельным enriched-слоем | Типы отказов в AI4I детерминированы формулами от входов: производные считаются только из показаний датчиков (не из меток), иначе data leakage. После проверки H5 (+0.1046 PR-AUC) три физических признака входят в production-модель | Feature engineering из меток (утечка) |
 | ADR-2 | Ordinal encoding для `Type` | Признак порядковый (L < M < H) | One-Hot (теряет порядок) |
-| ADR-3 | `BCEWithLogitsLoss` + `pos_weight` | Численная устойчивость + компенсация дисбаланса 3.39% | Focal Loss, oversampling |
+| ADR-3 | Serving-модель — `HistGradientBoosting` в `Pipeline` с `FeatureTransformer` | Лучший CV PR-AUC среди нелинейных семейств после tuning (0.8971 ± 0.0309), быстрый CPU-инференс, нативные категории не требуют one-hot | RandomForest, LightGBM (в shortlist, медленнее сериализуются), MLP (baseline) |
 | ADR-4 | Порог по бизнес-критерию, а не 0.5 | Асимметрия цены ошибок: FN дороже FP | Порог 0.5, оптимизация по F1 |
-| ADR-5 | Инференс в `run_in_executor` | PyTorch синхронный — иначе блокировка event loop FastAPI | Отдельный inference-сервис |
+| ADR-5 | Инференс в `run_in_executor` | `predict_proba` синхронный — иначе блокировка event loop FastAPI | Отдельный inference-сервис |
 | ADR-6 | Stateless API + артефакты на диске/volume | Горизонтальное масштабирование, простой hot reload | Встроенная БД, состояние в памяти |
 | ADR-7 | Kafka вместо синхронного HTTP для потока | Буферизация и развязка по времени; consumer group распределяет партиции между API-репликами, но Consumer масштабируется вместе с API | Только REST |
 | ADR-8 | Мультислойное хранение (raw/clean/features) | Прослеживаемость, воспроизводимость, повторная обработка | Единая таблица |
