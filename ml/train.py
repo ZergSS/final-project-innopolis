@@ -422,6 +422,7 @@ def train_pipeline(
         test_meta=df_test,
         output_dir=plots_dir,
         bootstrap_seed=seed,
+        model_name="MLP (baseline)",
     )
     latency_ms = measure_single_inference_ms(model, X_test, device)
 

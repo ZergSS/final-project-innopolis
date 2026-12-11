@@ -173,11 +173,19 @@ def metric_confidence_intervals(
         "test_negatives": negatives,
     }
 
+def format_threshold(value: float) -> str:
+    """Порог вероятности в читаемом виде: научная запись для значений у нуля."""
+    if 0 < value < 1e-3:
+        return f"{value:.2e}"
+    return f"{value:.2f}"
+
+
 def save_evaluation_plots(
     y_true: np.ndarray,
     y_proba: np.ndarray,
     threshold: float,
     output_dir: Path = Path("ml/data"),
+    model_name: str = "HistGradientBoosting",
 ) -> dict[str, str]:
     output_dir.mkdir(parents=True, exist_ok=True)
     y_true_arr = np.asarray(y_true, dtype=int)
@@ -188,12 +196,12 @@ def save_evaluation_plots(
     fpr_curve, tpr_curve, _ = roc_curve(y_true_arr, y_proba_arr)
     roc_path = output_dir / "roc_curve.png"
     fig, ax = plt.subplots(figsize=(7, 5), dpi=150)
-    ax.plot(fpr_curve, tpr_curve, color="#1f77b4", lw=2, label=f"MLP (ROC-AUC = {metrics.roc_auc:.4f})")
+    ax.plot(fpr_curve, tpr_curve, color="#1f77b4", lw=2, label=f"{model_name} (ROC-AUC = {metrics.roc_auc:.4f})")
     ax.plot([0, 1], [0, 1], color="gray", linestyle="--", lw=1, label="Случайный классификатор")
     ax.axvline(0.15, color="#d62728", linestyle=":", lw=1.2, label="Лимит BR-2 (FPR = 0.15)")
     ax.axhline(0.85, color="#2ca02c", linestyle=":", lw=1.2, label="Цель BR-1 (Recall = 0.85)")
     ax.scatter([metrics.fpr], [metrics.recall], color="#ff7f0e", s=70, zorder=5,
-               label=f"Порог {threshold:.2f} (Recall={metrics.recall:.3f}, FPR={metrics.fpr:.3f})")
+               label=f"Порог {format_threshold(threshold)} (Recall={metrics.recall:.3f}, FPR={metrics.fpr:.3f})")
     ax.set_title("ROC-кривая — AI4I Predictive Maintenance")
     ax.set_xlabel("False Positive Rate (FPR)")
     ax.set_ylabel("True Positive Rate (Recall)")
@@ -207,10 +215,10 @@ def save_evaluation_plots(
     pr_path = output_dir / "pr_curve.png"
     baseline_rate = float(np.mean(y_true_arr))
     fig, ax = plt.subplots(figsize=(7, 5), dpi=150)
-    ax.plot(rec_curve, prec_curve, color="#9467bd", lw=2, label=f"MLP (PR-AUC = {metrics.pr_auc:.4f})")
+    ax.plot(rec_curve, prec_curve, color="#9467bd", lw=2, label=f"{model_name} (PR-AUC = {metrics.pr_auc:.4f})")
     ax.axhline(baseline_rate, color="gray", linestyle="--", lw=1, label=f"Базовая доля отказов ({baseline_rate:.3f})")
     ax.scatter([metrics.recall], [metrics.precision], color="#ff7f0e", s=70, zorder=5,
-               label=f"Порог {threshold:.2f} (Recall={metrics.recall:.3f}, Prec={metrics.precision:.3f})")
+               label=f"Порог {format_threshold(threshold)} (Recall={metrics.recall:.3f}, Prec={metrics.precision:.3f})")
     ax.set_title("Precision-Recall кривая — AI4I Predictive Maintenance")
     ax.set_xlabel("Recall (Полнота)")
     ax.set_ylabel("Precision (Точность)")
@@ -227,7 +235,7 @@ def save_evaluation_plots(
     fig.colorbar(im, ax=ax)
     classes = ["Норма (0)", "Отказ (1)"]
     ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=classes, yticklabels=classes,
-           title=f"Матрица ошибок (порог = {threshold:.2f})", ylabel="Истинный класс", xlabel="Прогноз модели")
+           title=f"Матрица ошибок (порог = {format_threshold(threshold)})", ylabel="Истинный класс", xlabel="Прогноз модели")
     thresh_color = cm.max() / 2.0
     for i in range(2):
         for j in range(2):
@@ -297,10 +305,17 @@ def evaluate_binary_classifier(
     test_meta: pd.DataFrame | None = None,
     output_dir: Path | None = Path("ml/data"),
     bootstrap_seed: int = 42,
+    model_name: str = "HistGradientBoosting",
 ) -> dict[str, Any]:
     metrics = compute_classification_metrics(y_true, y_proba, threshold=threshold)
     plots = (
-        save_evaluation_plots(y_true, y_proba, threshold=threshold, output_dir=output_dir)
+        save_evaluation_plots(
+            y_true,
+            y_proba,
+            threshold=threshold,
+            output_dir=output_dir,
+            model_name=model_name,
+        )
         if output_dir is not None
         else {}
     )

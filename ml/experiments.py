@@ -779,6 +779,7 @@ def run_finalist_evaluation(
         test_meta=test_meta,
         output_dir=PROJECT_ROOT / "ml/data/finalist_evaluation",
         bootstrap_seed=random_state,
+        model_name=str(winner["algorithm"]),
     )
     report["finalist_evaluation"] = {
         "algorithm": winner["algorithm"],
