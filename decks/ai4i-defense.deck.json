@@ -12,7 +12,8 @@
     "heading": "Inter",
     "style": "plain",
     "pack": "boardroom",
-    "artCheck": "off"
+    "artCheck": "off",
+    "logo": "public/template/b558d954-ai4i-v-logo.jpg"
   },
   "slides": [
     {
