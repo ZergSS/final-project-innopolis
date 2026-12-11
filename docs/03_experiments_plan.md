@@ -27,8 +27,8 @@
 `rotational_speed_rpm`, `torque_nm`, `tool_wear_min`) и три физических
 (`temp_delta_k` — перегрев относительно температуры воздуха,
 `mechanical_power_w` — мощность, `torque_wear_product` — произведение момента
-на износ). Production-модель v1 использует шесть исходных признаков
-(`docs/04_model_evaluation.md`).
+на износ). Production-модель v1 использует все девять признаков — шесть сырых и три
+физических; обоснование — гипотеза H5 (`docs/04_model_evaluation.md`).
 
 ### 2.2 Семь семейств моделей
 
